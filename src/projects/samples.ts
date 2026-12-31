@@ -1,8 +1,50 @@
 import type { BoardConfig } from '../boards';
 import type { Language } from '../i18n';
+import { ADVANCED_MODULE_SAMPLES } from './samplesAdvanced';
+import { KIT42_MODULE_SAMPLES } from './samplesKit42';
+
+export type SampleCategoryId =
+  | 'all'
+  | 'iot_core'
+  | 'kit_env'
+  | 'kit_motion'
+  | 'kit_mag'
+  | 'kit_input'
+  | 'kit_output'
+  | 'kit_actuator'
+  | 'displays'
+  | 'adv_agri'
+  | 'adv_weather'
+  | 'adv_med'
+  | 'adv_robot'
+  | 'adv_ind';
+
+export interface SampleCategoryDef {
+  id: SampleCategoryId;
+  label: Record<Language, string>;
+}
+
+export const SAMPLE_CATEGORIES: SampleCategoryDef[] = [
+  { id: 'all', label: { vi: 'Tất cả module', en: 'All Modules' } },
+  { id: 'kit_env', label: { vi: '1. Môi trường & Khí', en: '1. Environment & Gas' } },
+  { id: 'kit_motion', label: { vi: '2. Chuyển động, K.Cách & Lực', en: '2. Motion, Distance & Force' } },
+  { id: 'kit_mag', label: { vi: '3. Từ trường, Âm thanh & ID', en: '3. Magnetic, Sound & ID' } },
+  { id: 'kit_input', label: { vi: '4. Giao tiếp & Nhập liệu', en: '4. Input & Controls' } },
+  { id: 'kit_output', label: { vi: '5. Hiển thị, Đèn & Âm thanh', en: '5. Display, Light & Audio' } },
+  { id: 'kit_actuator', label: { vi: '6. Chấp hành & Đóng ngắt', en: '6. Actuators & Switching' } },
+  { id: 'displays', label: { vi: 'OLED, LCD 1602 & 2004 I2C', en: 'OLED, LCD 1602 & 2004 I2C' } },
+  { id: 'adv_agri', label: { vi: 'Nông nghiệp & Thủy canh', en: 'Agri & Hydroponics' } },
+  { id: 'adv_weather', label: { vi: 'Thời tiết, Khí & Bụi nâng cao', en: 'Weather, Air & Dust Pro' } },
+  { id: 'adv_med', label: { vi: 'Y tế & Sinh trắc học', en: 'Medical & Biometrics' } },
+  { id: 'adv_robot', label: { vi: 'Robot, Định vị & Đo lường', en: 'Robotics, Nav & Precision' } },
+  { id: 'adv_ind', label: { vi: 'Công nghiệp & Điện năng', en: 'Industrial & AC/DC Power' } },
+  { id: 'iot_core', label: { vi: 'Cơ bản & Wi-Fi / Hotspot', en: 'Core GPIO & Wi-Fi IoT' } },
+];
 
 export interface SampleProject {
   id: string;
+  category?: Exclude<SampleCategoryId, 'all'>;
+  moduleBadge?: string;
   title: Record<Language, string>;
   level: 'basic' | 'intermediate' | 'iot';
   description: Record<Language, string>;
@@ -10,9 +52,11 @@ export interface SampleProject {
   buildWorkspaceState: (board: BoardConfig) => Record<string, unknown>;
 }
 
-export const SAMPLE_PROJECTS: SampleProject[] = [
+const CORE_SAMPLE_PROJECTS: SampleProject[] = [
   {
     id: 'blink-led',
+    category: 'iot_core',
+    moduleBadge: 'Built-in LED',
     title: {
       vi: '1. Nhấp nháy LED trên mạch (Blink)',
       en: '1. Blink Built-in LED',
@@ -82,6 +126,8 @@ export const SAMPLE_PROJECTS: SampleProject[] = [
   },
   {
     id: 'button-led',
+    category: 'kit_input',
+    moduleBadge: 'Button Module',
     title: {
       vi: '2. Nút nhấn điều khiển LED',
       en: '2. Push Button LED Control',
@@ -154,6 +200,8 @@ export const SAMPLE_PROJECTS: SampleProject[] = [
   },
   {
     id: 'servo-sweep',
+    category: 'kit_actuator',
+    moduleBadge: 'Servo (9G SG90)',
     title: {
       vi: '3. Điều khiển động cơ Servo SG90',
       en: '3. SG90 Servo Motor Sweep',
@@ -233,6 +281,8 @@ export const SAMPLE_PROJECTS: SampleProject[] = [
   },
   {
     id: 'adc-sensor',
+    category: 'kit_input',
+    moduleBadge: 'Analog ADC / Pot',
     title: {
       vi: '4. Đọc biến trở / cảm biến Analog (ADC)',
       en: '4. Analog Sensor / Potentiometer (ADC)',
@@ -292,6 +342,8 @@ export const SAMPLE_PROJECTS: SampleProject[] = [
   },
   {
     id: 'ultrasonic-hcsr04',
+    category: 'kit_motion',
+    moduleBadge: 'SR01 / HC-SR04',
     title: {
       vi: '5. Đo khoảng cách siêu âm HC-SR04',
       en: '5. HC-SR04 Ultrasonic Distance',
@@ -352,6 +404,8 @@ export const SAMPLE_PROJECTS: SampleProject[] = [
   },
   {
     id: 'wifi-connect',
+    category: 'iot_core',
+    moduleBadge: 'Wi-Fi 2.4GHz STA',
     title: {
       vi: '6. Kết nối Wi-Fi & In địa chỉ IP',
       en: '6. Connect Wi-Fi & Print IP Address',
@@ -407,6 +461,8 @@ export const SAMPLE_PROJECTS: SampleProject[] = [
   },
   {
     id: 'oled-lcd-display',
+    category: 'displays',
+    moduleBadge: 'OLED SSD1306 + LCD I2C',
     title: {
       vi: '7. Hiển thị màn hình OLED & LCD I2C',
       en: '7. OLED SSD1306 & I2C LCD Display',
@@ -479,4 +535,10 @@ export const SAMPLE_PROJECTS: SampleProject[] = [
       },
     }),
   },
+];
+
+export const SAMPLE_PROJECTS: SampleProject[] = [
+  ...CORE_SAMPLE_PROJECTS,
+  ...KIT42_MODULE_SAMPLES,
+  ...ADVANCED_MODULE_SAMPLES,
 ];

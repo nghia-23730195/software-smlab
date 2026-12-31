@@ -134,11 +134,11 @@ export function HeaderBar({
           <button
             type="button"
             onClick={onOpenSamples}
-            className="flex h-7 shrink-0 items-center gap-1.5 rounded px-2 text-xs font-medium whitespace-nowrap text-[#4A4F4C] transition hover:bg-[#F1F3EF] hover:text-[#141615]"
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded border border-[#D8DCD6] bg-[#FAFBF9] px-2 text-xs font-medium whitespace-nowrap text-[#141615] transition hover:border-[#0F766E] hover:bg-[#E6F4F1] hover:text-[#0F766E]"
             title={t.samplesTitle}
           >
-            <BookOpen className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden 2xl:inline">{t.samples}</span>
+            <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+            <span className="hidden sm:inline">{t.samples}</span>
           </button>
           <button
             type="button"

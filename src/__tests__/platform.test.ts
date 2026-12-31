@@ -5,7 +5,7 @@ import { generateBoardCode, generateMicroPythonCode } from '../blockly/generator
 import { getStemToolbox } from '../blockly/toolbox';
 import { BOARD_LIST, getBoardById, setActiveBoard } from '../boards';
 import { getTranslations, setActiveLanguage } from '../i18n';
-import { SAMPLE_PROJECTS } from '../projects/samples';
+import { SAMPLE_CATEGORIES, SAMPLE_PROJECTS } from '../projects/samples';
 import { parseProjectJson, serializeProject } from '../projects/serializer';
 import { buildWirelessBootPy, MicroPythonRepl, NoMicroPythonError } from '../serial/micropythonRepl';
 import { WebReplClient } from '../serial/webReplClient';
@@ -128,15 +128,32 @@ describe('MicroPython Code Generator', () => {
     expect(codeC3).toContain('_led_builtin.value(0)');
   });
 
-  it('generates clean MicroPython for all 6 STEM sample projects', () => {
+  it('generates clean MicroPython and Arduino C++ for all 60+ per-module STEM sample projects across all categories', () => {
+    expect(SAMPLE_PROJECTS.length).toBeGreaterThanOrEqual(60);
+
+    // Every non-"all" category in SAMPLE_CATEGORIES has dedicated module examples
+    for (const cat of SAMPLE_CATEGORIES) {
+      if (cat.id === 'all') continue;
+      const matching = SAMPLE_PROJECTS.filter((s) => (s.category ?? 'iot_core') === cat.id);
+      expect(matching.length, `category ${cat.id}`).toBeGreaterThanOrEqual(2);
+    }
+
     const devkit = setActiveBoard('esp32-devkit');
+    const uno = getBoardById('arduino-uno');
     for (const sample of SAMPLE_PROJECTS) {
       const ws = new Blockly.Workspace();
-      Blockly.serialization.workspaces.load(sample.buildWorkspaceState(devkit), ws);
-      const code = generateMicroPythonCode(ws, devkit);
+      const state = sample.buildWorkspaceState(devkit);
+      Blockly.serialization.workspaces.load(state, ws);
+      const pyCode = generateMicroPythonCode(ws, devkit);
+      setActiveBoard('arduino-uno');
+      const cppCode = generateBoardCode(ws, uno, 'en');
+      setActiveBoard('esp32-devkit');
       ws.dispose();
-      expect(code).toContain(devkit.name);
-      expect(code.length).toBeGreaterThan(80);
+
+      expect(pyCode, sample.id).toContain(devkit.name);
+      expect(pyCode.length, sample.id).toBeGreaterThan(80);
+      expect(cppCode, sample.id).toContain('void setup()');
+      expect(cppCode, sample.id).toContain('void loop()');
     }
   });
 });
