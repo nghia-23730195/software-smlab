@@ -14,10 +14,11 @@ import {
 } from './lessonsKit';
 import { AGRI_LESSONS, INDUSTRY_LESSONS, MEDICAL_LESSONS, ROBOT_LESSONS, WEATHER_LESSONS } from './lessonsPro';
 import { LessonKit, type BuiltProgram } from './program';
-import type { Lesson, LessonGroup, Text } from './types';
+import { addSamples } from './samples';
+import type { Lesson, LessonFilter, LessonGroup, Text } from './types';
 
 export { appendToState, toWorkspaceState, usedPins, type BuiltProgram } from './program';
-export type { Lesson, LessonGroup, SimControl } from './types';
+export type { Lesson, LessonFilter, LessonGroup, SimControl } from './types';
 
 interface LessonGroupDef {
   id: LessonGroup;
@@ -26,10 +27,11 @@ interface LessonGroupDef {
   color: string;
   /** Groups without a title take the name of the palette category with the same id. */
   title?: Text;
+  /** Lessons, each followed by the sample projects for the same part. */
   lessons: Lesson[];
 }
 
-export const LESSON_GROUPS: LessonGroupDef[] = [
+export const LESSON_GROUPS: LessonGroupDef[] = addSamples<LessonGroupDef>([
   { id: 'start', icon: 'lifecycle', color: '#B45309', title: ['Bắt đầu', 'Getting started'], lessons: START_LESSONS },
   { id: 'project', icon: 'functions', color: '#BE123C', title: ['Dự án hoàn chỉnh', 'Complete projects'], lessons: PROJECT_LESSONS },
   { id: 'kit_env', icon: 'kit_env', color: '#0F766E', lessons: ENV_LESSONS },
@@ -39,14 +41,26 @@ export const LESSON_GROUPS: LessonGroupDef[] = [
   { id: 'kit_output', icon: 'kit_output', color: '#C2410C', lessons: OUTPUT_LESSONS },
   { id: 'kit_actuator', icon: 'kit_actuator', color: '#7C3AED', lessons: ACTUATOR_LESSONS },
   { id: 'display', icon: 'oled', color: '#4F46E5', title: ['Màn hình OLED, LCD', 'OLED and LCD screens'], lessons: DISPLAY_LESSONS },
+  { id: 'wifi', icon: 'wifi', color: '#BE185D', lessons: [] },
   { id: 'adv_agri', icon: 'adv_agri', color: '#0284C7', lessons: AGRI_LESSONS },
   { id: 'adv_weather', icon: 'adv_weather', color: '#B45309', lessons: WEATHER_LESSONS },
   { id: 'adv_med', icon: 'adv_med', color: '#DB2777', lessons: MEDICAL_LESSONS },
   { id: 'adv_robot', icon: 'adv_robot', color: '#4F46E5', lessons: ROBOT_LESSONS },
   { id: 'adv_ind', icon: 'adv_ind', color: '#0F766E', lessons: INDUSTRY_LESSONS },
-];
+]);
 
+/** Lessons and sample projects, in the order of the list. */
 export const LESSONS: Lesson[] = LESSON_GROUPS.flatMap((g) => g.lessons);
+
+export const matchesFilter = (lesson: Lesson, filter: LessonFilter): boolean =>
+  filter === 'all' || (filter === 'sample') === Boolean(lesson.sample);
+
+/** Sample projects that use a part from this lesson. */
+export const samplesFor = (lesson: Lesson): Lesson[] => LESSONS.filter((l) => l.sample?.topics.includes(lesson.id));
+
+/** Lessons about the parts in a sample project. */
+export const lessonsFor = (sample: Lesson): Lesson[] =>
+  LESSONS.filter((l) => !l.sample && sample.sample?.topics.includes(l.id));
 
 export const pick = (text: Text, lang: Language): string => text[lang === 'en' ? 1 : 0];
 
@@ -73,15 +87,16 @@ export function searchLessons(query: string, lang: Language): Lesson[] {
   const words = foldText(query).split(/\s+/).filter(Boolean);
   const matches = (text: string) => words.every((w) => text.includes(w));
   const inTitle: Lesson[] = [];
+  const samples: Lesson[] = [];
   const elsewhere: Lesson[] = [];
   for (const group of LESSON_GROUPS) {
     for (const lesson of group.lessons) {
-      const title = foldText(lesson.title.join(' '));
-      if (matches(title)) inTitle.push(lesson);
+      const title = foldText(`${lesson.title.join(' ')} ${lesson.sample?.part ?? ''}`);
+      if (matches(title)) (lesson.sample ? samples : inTitle).push(lesson);
       else if (matches(`${title} ${foldText(`${pick(lesson.goal, lang)} ${groupTitle(group, lang)}`)}`)) {
         elsewhere.push(lesson);
       }
     }
   }
-  return [...inTitle, ...elsewhere];
+  return [...inTitle, ...samples, ...elsewhere];
 }

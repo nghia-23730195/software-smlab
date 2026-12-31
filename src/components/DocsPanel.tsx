@@ -7,12 +7,16 @@ import {
   groupTitle,
   LESSON_GROUPS,
   LESSONS,
+  lessonsFor,
+  matchesFilter,
   pick,
+  samplesFor,
   searchLessons,
   toWorkspaceState,
   type Lesson,
+  type LessonFilter,
 } from '../docs';
-import { getTranslations, type Language } from '../i18n';
+import { getTranslations, type Language, type Translations } from '../i18n';
 import { extractWiringConnections } from '../wiring/extractConnections';
 import { BlockPreview } from './BlockPreview';
 
@@ -47,58 +51,32 @@ function GroupIcon({ icon, color }: { icon: string; color: string }) {
   );
 }
 
-export function DocsPanel(props: DocsPanelProps) {
-  const [query, setQuery] = useState('');
-  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(['start', 'project']));
-  const lesson = LESSONS.find((l) => l.id === props.lessonId);
+const FILTERS: LessonFilter[] = ['all', 'lesson', 'sample'];
+const FILTER_COUNTS = FILTERS.map((f) => LESSONS.filter((l) => matchesFilter(l, f)).length);
 
-  return lesson ? (
-    <LessonView key={lesson.id} {...props} lesson={lesson} />
-  ) : (
-    <LessonList
-      {...props}
-      query={query}
-      onQueryChange={setQuery}
-      openGroups={openGroups}
-      onOpenGroupsChange={setOpenGroups}
-    />
-  );
+function sampleLabel(sample: NonNullable<Lesson['sample']>, t: Translations['docs']): string {
+  return [t.sample, sample.part, t.levels[sample.level]].filter(Boolean).join(' · ');
 }
 
-interface LessonListProps extends DocsPanelProps {
-  query: string;
-  onQueryChange: (query: string) => void;
-  openGroups: Set<string>;
-  onOpenGroupsChange: (groups: Set<string>) => void;
+interface LessonRowProps {
+  lesson: Lesson;
+  language: Language;
+  onOpen: (lesson: Lesson) => void;
+  onLoad: (lesson: Lesson) => void;
+  className?: string;
 }
 
-function LessonList({
-  language,
-  onOpenLesson,
-  onLoad,
-  query,
-  onQueryChange,
-  openGroups,
-  onOpenGroupsChange,
-}: LessonListProps) {
+function LessonRow({ lesson, language, onOpen, onLoad, className = 'pr-2 pl-3' }: LessonRowProps) {
   const t = getTranslations(language).docs;
-  const search = useDeferredValue(query.trim());
-  const results = useMemo(() => (search ? searchLessons(search, language) : null), [search, language]);
-
-  const toggleGroup = (id: string) => {
-    const next = new Set(openGroups);
-    if (!next.delete(id)) next.add(id);
-    onOpenGroupsChange(next);
-  };
-
-  const renderRow = (lesson: Lesson) => (
-    <li key={lesson.id} className="flex items-center gap-1 border-b border-[#EEF0EC] pr-2 last:border-b-0">
+  return (
+    <li className={`flex items-center gap-2 border-b border-[#EEF0EC] last:border-b-0 ${className}`}>
       <button
         type="button"
-        onClick={() => onOpenLesson(lesson.id)}
-        className="min-w-0 flex-1 py-2 pl-3 text-left text-[13px] leading-snug text-[#141615] transition hover:text-[#0F766E] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0F766E]"
+        onClick={() => onOpen(lesson)}
+        className="min-w-0 flex-1 py-2 text-left text-[13px] leading-snug text-[#141615] transition hover:text-[#0F766E] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0F766E]"
       >
         {pick(lesson.title, language)}
+        {lesson.sample && <span className="mt-0.5 block text-[11px] text-[#5C615E]">{sampleLabel(lesson.sample, t)}</span>}
       </button>
       <button
         type="button"
@@ -111,6 +89,65 @@ function LessonList({
         {t.loadShort}
       </button>
     </li>
+  );
+}
+
+export function DocsPanel(props: DocsPanelProps) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<LessonFilter>('all');
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(['start', 'project']));
+  const lesson = LESSONS.find((l) => l.id === props.lessonId);
+
+  return lesson ? (
+    <LessonView key={lesson.id} {...props} lesson={lesson} />
+  ) : (
+    <LessonList
+      {...props}
+      query={query}
+      onQueryChange={setQuery}
+      filter={filter}
+      onFilterChange={setFilter}
+      openGroups={openGroups}
+      onOpenGroupsChange={setOpenGroups}
+    />
+  );
+}
+
+interface LessonListProps extends DocsPanelProps {
+  query: string;
+  onQueryChange: (query: string) => void;
+  filter: LessonFilter;
+  onFilterChange: (filter: LessonFilter) => void;
+  openGroups: Set<string>;
+  onOpenGroupsChange: (groups: Set<string>) => void;
+}
+
+function LessonList({
+  language,
+  onOpenLesson,
+  onLoad,
+  query,
+  onQueryChange,
+  filter,
+  onFilterChange,
+  openGroups,
+  onOpenGroupsChange,
+}: LessonListProps) {
+  const t = getTranslations(language).docs;
+  const search = useDeferredValue(query.trim());
+  const results = useMemo(
+    () => (search ? searchLessons(search, language).filter((l) => matchesFilter(l, filter)) : null),
+    [search, language, filter],
+  );
+
+  const toggleGroup = (id: string) => {
+    const next = new Set(openGroups);
+    if (!next.delete(id)) next.add(id);
+    onOpenGroupsChange(next);
+  };
+
+  const renderRow = (lesson: Lesson) => (
+    <LessonRow key={lesson.id} lesson={lesson} language={language} onOpen={(l) => onOpenLesson(l.id)} onLoad={onLoad} />
   );
 
   return (
@@ -137,6 +174,23 @@ function LessonList({
             </button>
           )}
         </div>
+        <div role="group" aria-label={t.filterAria} className="mt-2 flex rounded-md border border-[#E2E5E0] bg-[#F5F6F4] p-0.5">
+          {FILTERS.map((f, i) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => onFilterChange(f)}
+              className={`flex-1 rounded px-1.5 py-1 text-xs whitespace-nowrap transition ${
+                filter === f
+                  ? 'bg-white font-semibold text-[#0F766E] ring-1 ring-[#D8DCD6]'
+                  : 'font-medium text-[#4A4F4C] hover:text-[#141615]'
+              }`}
+            >
+              {t.filters[f]} <span className="font-mono text-[11px] font-normal text-[#5C615E]">{FILTER_COUNTS[i]}</span>
+            </button>
+          ))}
+        </div>
         <p className="mt-2 text-xs leading-relaxed text-[#5C615E]">{t.intro}</p>
       </div>
 
@@ -150,6 +204,8 @@ function LessonList({
         ) : (
           LESSON_GROUPS.map((group) => {
             const isOpen = openGroups.has(group.id);
+            const lessons = group.lessons.filter((l) => matchesFilter(l, filter));
+            if (lessons.length === 0) return null;
             return (
               <section key={group.id} className="border-b border-[#E2E5E0]">
                 <h3 className="sticky top-0 z-10">
@@ -161,11 +217,11 @@ function LessonList({
                   >
                     <GroupIcon icon={group.icon} color={group.color} />
                     <span className="min-w-0 flex-1">{groupTitle(group, language)}</span>
-                    <span className="font-mono text-[11px] font-normal text-[#5C615E]">{group.lessons.length}</span>
+                    <span className="font-mono text-[11px] font-normal text-[#5C615E]">{lessons.length}</span>
                     <ChevronRight className={`h-4 w-4 text-[#6B726E] transition-transform ${isOpen ? 'rotate-90' : ''}`} />
                   </button>
                 </h3>
-                {isOpen && <ul className="border-t border-[#EEF0EC]">{group.lessons.map(renderRow)}</ul>}
+                {isOpen && <ul className="border-t border-[#EEF0EC]">{lessons.map(renderRow)}</ul>}
               </section>
             );
           })
@@ -193,9 +249,13 @@ function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }:
     () => extractWiringConnections(state, board, language).filter((m) => m.id !== 'builtin_led'),
     [state, board, language],
   );
-  const index = LESSONS.indexOf(lesson);
-  const previous = LESSONS[index - 1];
-  const next = LESSONS[index + 1];
+  const { sample } = lesson;
+  const siblings = LESSONS.filter((l) => Boolean(l.sample) === Boolean(sample));
+  const index = siblings.indexOf(lesson);
+  const previous = siblings[index - 1];
+  const next = siblings[index + 1];
+  const samples = samplesFor(lesson);
+  const topics = lessonsFor(lesson);
   const group = groupOf(lesson);
   // MicroPython on these chips has no second serial port with free pins
   const lacksUart = lesson.uart && (board.id === 'esp8266' || board.group === 'stm32');
@@ -221,6 +281,7 @@ function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }:
         <h3 className="mt-1.5 text-lg leading-snug font-semibold text-balance text-[#141615]">
           {pick(lesson.title, language)}
         </h3>
+        {sample && <p className="mt-1 text-xs text-[#5C615E]">{sampleLabel(sample, t)}</p>}
         <p className="mt-1.5 text-[13px] leading-relaxed text-[#3A3F3C]">{pick(lesson.goal, language)}</p>
 
         {[
@@ -250,6 +311,7 @@ function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }:
 
         <Section title={t.wiring}>
           {modules.length === 0 && <p>{t.noWiring}</p>}
+          {sample && modules.length > 0 && <p className="mb-2">{pick(sample.wiring, language)}</p>}
           {modules.map((m) => (
             <div key={m.id} className="mb-3 last:mb-0">
               <table className="w-full border-collapse text-xs">
@@ -281,11 +343,11 @@ function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }:
           ))}
         </Section>
 
-        <Section title={t.how}>{pick(lesson.how, language)}</Section>
+        {lesson.how && <Section title={t.how}>{pick(lesson.how, language)}</Section>}
 
         <Section title={t.program}>
-          <BlockPreview state={state} label={`${t.program}: ${program.explain}`} />
-          <p className="mt-2">{program.explain}</p>
+          <BlockPreview state={state} label={`${t.program}: ${program.explain || pick(lesson.goal, language)}`} />
+          {program.explain && <p className="mt-2">{program.explain}</p>}
         </Section>
 
         <Section title={t.simulate}>
@@ -293,7 +355,29 @@ function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }:
           {lesson.sim && ` ${t.simControl[lesson.sim]}`}
         </Section>
 
-        <Section title={t.challenge}>{pick(lesson.challenge, language)}</Section>
+        {lesson.challenge && <Section title={t.challenge}>{pick(lesson.challenge, language)}</Section>}
+
+        {[
+          { title: t.relatedSamples, lessons: samples },
+          { title: t.relatedLessons, lessons: topics },
+        ]
+          .filter((related) => related.lessons.length > 0)
+          .map((related) => (
+            <Section key={related.title} title={related.title}>
+              <ul className="border-t border-[#EEF0EC]">
+                {related.lessons.map((l) => (
+                  <LessonRow
+                    key={l.id}
+                    lesson={l}
+                    language={language}
+                    onOpen={(open) => onOpenLesson(open.id)}
+                    onLoad={onLoad}
+                    className=""
+                  />
+                ))}
+              </ul>
+            </Section>
+          ))}
 
         <nav className="mt-6 flex justify-between gap-3 border-t border-[#E2E5E0] pt-3 text-xs font-medium text-[#0F766E]">
           {previous ? (

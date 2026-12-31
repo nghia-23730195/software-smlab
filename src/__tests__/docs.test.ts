@@ -11,6 +11,9 @@ import {
   groupTitle,
   LESSON_GROUPS,
   LESSONS,
+  lessonsFor,
+  matchesFilter,
+  samplesFor,
   searchLessons,
   toWorkspaceState,
   usedPins,
@@ -78,8 +81,9 @@ describe('lessons', () => {
   it('are complete in both languages and have unique ids', () => {
     expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length);
     for (const lesson of LESSONS) {
-      for (const text of [lesson.title, lesson.goal, lesson.how, lesson.challenge, lesson.warning ?? ['x', 'x']]) {
-        expect(text.every((s) => s.trim().length > 0), lesson.id).toBe(true);
+      const body = lesson.sample ? [lesson.sample.wiring] : [lesson.how, lesson.challenge];
+      for (const text of [lesson.title, lesson.goal, ...body, lesson.warning ?? ['x', 'x']]) {
+        expect(text?.every((s) => s.trim().length > 0), lesson.id).toBe(true);
       }
     }
     for (const group of LESSON_GROUPS) {
@@ -93,11 +97,13 @@ describe('lessons', () => {
       const program = buildLesson(lesson, board, 'vi');
       const wanted = toWorkspaceState(program);
       const loaded = load(wanted, board);
-      expect(program.outOfPins, `${lesson.id}: pins`).toBe(false);
+      // The ESP8266 has a single analog pin, too few for these samples
+      const tooFewPins = board.id === 'esp8266' && ['mod-joystick', 'adv-mq4-mq7-mq135'].includes(lesson.id);
+      expect(program.outOfPins, `${lesson.id}: pins`).toBe(tooFewPins);
       expect(loaded.loose, `${lesson.id}: loose blocks`).toBe(0);
       expect(loaded.emptyInputs, `${lesson.id}: empty inputs`).toBe(0);
       expect(loaded.code, lesson.id).not.toMatch(/undefined|NaN/);
-      expect(pinClashes(loaded.state, board), `${lesson.id}: shared pins`).toEqual([]);
+      if (!tooFewPins) expect(pinClashes(loaded.state, board), `${lesson.id}: shared pins`).toEqual([]);
       // Blockly silently replaces a dropdown value it does not know
       const real = collect(loaded.state.blocks);
       collect(wanted.blocks).forEach((b, i) => {
@@ -114,7 +120,13 @@ describe('lessons', () => {
       const state = toWorkspaceState(buildLesson(l, board, 'vi'));
       return buildAutoLayoutParts(extractWiringConnections(state, board)).length === 0;
     });
-    expect(withoutParts.map((l) => l.id)).toEqual(['blink', 'counter']);
+    expect(withoutParts.map((l) => l.id)).toEqual([
+      'blink',
+      'blink-led',
+      'counter',
+      'wifi-connect',
+      'adv-wifi-hotspot-ap',
+    ]);
   });
 
   it('place their parts without overlaps', () => {
@@ -135,7 +147,7 @@ describe('lessons', () => {
 
   it('cover every hardware part of the palette', () => {
     const taught = new Set(
-      LESSONS.flatMap((l) => collect(toWorkspaceState(buildLesson(l, BOARD_LIST[0], 'vi'))).map((b) => b.type)),
+      LESSONS.filter((l) => !l.sample).flatMap((l) => collect(toWorkspaceState(buildLesson(l, BOARD_LIST[0], 'vi'))).map((b) => b.type)),
     );
     const parts = getStemToolbox('vi').contents.flatMap((c) =>
       c.kind === 'category' && /^(kit|adv)_|oled|lcd/.test(c.toolboxitemid) ? (c.contents ?? []).map((b) => b.type) : [],
@@ -163,6 +175,51 @@ describe('lessons', () => {
     expect(searchLessons('vuon thong minh', 'vi')[0].id).toBe('smart-garden');
     expect(searchLessons('smart bin', 'en')[0].id).toBe('smart-bin');
     expect(searchLessons('khong co bai nay', 'vi')).toEqual([]);
+  });
+});
+
+describe('sample projects in the library', () => {
+  const board = BOARD_LIST[0];
+  const samples = LESSONS.filter((l) => l.sample);
+
+  it('are all listed, right after the lesson about their part', () => {
+    expect(samples.map((l) => l.id).sort()).toEqual(SAMPLE_PROJECTS.map((s) => s.id).sort());
+    const unlinked = samples.filter((l) => lessonsFor(l).length === 0).map((l) => l.id);
+    expect(unlinked).toEqual(['wifi-connect', 'adv-wifi-hotspot-ap']);
+    for (const sample of samples) {
+      const lessons = lessonsFor(sample);
+      expect(lessons.map((l) => l.id).sort(), sample.id).toEqual([...(sample.sample?.topics ?? [])].sort());
+      for (const lesson of lessons) expect(samplesFor(lesson)).toContain(sample);
+      if (lessons.length === 0) continue;
+      const before = LESSONS.slice(0, LESSONS.indexOf(sample)).filter((l) => !l.sample);
+      expect(before.at(-1)?.id, sample.id).toBe(sample.sample?.topics[0]);
+    }
+  });
+
+  it('keep every block of the original project', () => {
+    for (const project of SAMPLE_PROJECTS) {
+      const original = collect(project.buildWorkspaceState(board)).map((b) => b.type);
+      const built = collect(toWorkspaceState(buildLesson(lessonById(project.id), board, 'vi'))).map((b) => b.type);
+      // A project without an endless loop stays without one
+      expect(built, project.id).toEqual(original);
+    }
+  });
+
+  it('can be found by part name and filtered', () => {
+    expect(searchLessons('hc-sr04', 'vi').some((l) => l.id === 'ultrasonic-hcsr04')).toBe(true);
+    expect(searchLessons('dht11', 'vi')[0].sample).toBeUndefined();
+    expect(LESSONS.filter((l) => matchesFilter(l, 'sample'))).toEqual(samples);
+    expect(LESSONS.filter((l) => matchesFilter(l, 'lesson')).length + samples.length).toBe(LESSONS.length);
+  });
+
+  it('can be added to a project without sharing pins', () => {
+    for (const id of ['mod-potentiometer-servo', 'mod-rfid', 'adv-fingerprint-door']) {
+      const start = toWorkspaceState(buildLesson(lessonById('smart-bin'), board, 'vi'));
+      const state = appendToState(start, buildLesson(lessonById(id), board, 'vi', usedPins(start, board)));
+      const loaded = load(state, board);
+      expect(loaded.loose, id).toBe(0);
+      expect(pinClashes(loaded.state, board), id).toEqual([]);
+    }
   });
 });
 

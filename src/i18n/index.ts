@@ -1,4 +1,4 @@
-import type { SimControl } from '../docs/types';
+import type { LessonFilter, SampleInfo, SimControl } from '../docs/types';
 
 export type Language = 'vi' | 'en';
 
@@ -34,8 +34,6 @@ export interface Translations {
   header: {
     projectNameAria: string;
     projectNamePlaceholder: string;
-    samples: string;
-    samplesTitle: string;
     save: string;
     saveTitle: string;
     open: string;
@@ -108,17 +106,6 @@ export interface Translations {
     logDisconnectingSerial: string;
     logLoadingLocal: string;
   };
-  samplesModal: {
-    title: string;
-    subtitlePrefix: string;
-    wiringLabel: string;
-    openButton: string;
-    levels: {
-      basic: string;
-      intermediate: string;
-      iot: string;
-    };
-  };
   toasts: {
     boardSwitched: (boardName: string) => string;
     disconnected: string;
@@ -131,7 +118,6 @@ export interface Translations {
     saved: (name: string) => string;
     opened: (name: string) => string;
     openError: string;
-    sampleLoaded: (title: string) => string;
   };
   editor: {
     search: string;
@@ -161,6 +147,12 @@ export interface Translations {
     search: string;
     searchAria: string;
     clearSearch: string;
+    filterAria: string;
+    filters: Record<LessonFilter, string>;
+    sample: string;
+    levels: Record<SampleInfo['level'], string>;
+    relatedSamples: string;
+    relatedLessons: string;
     intro: string;
     noResults: (q: string) => string;
     back: string;
@@ -378,8 +370,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     header: {
       projectNameAria: 'Tên dự án',
       projectNamePlaceholder: 'Tên dự án...',
-      samples: 'Bài mẫu',
-      samplesTitle: 'Mở thư viện bài mẫu STEM',
       save: 'Lưu',
       saveTitle: 'Lưu dự án ra file JSON',
       open: 'Mở',
@@ -455,17 +445,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       logDisconnectingSerial: 'Đang tạm ngắt kết nối Serial Monitor để giải phóng cổng COM...',
       logLoadingLocal: 'Đang tải firmware có sẵn',
     },
-    samplesModal: {
-      title: 'Thư viện Dự án mẫu STEM',
-      subtitlePrefix: 'Tự động điều chỉnh chân cắm phù hợp với bo mạch',
-      wiringLabel: 'Nối dây:',
-      openButton: 'Mở bài mẫu này',
-      levels: {
-        basic: 'Cơ bản',
-        intermediate: 'Trung cấp',
-        iot: 'IoT',
-      },
-    },
     toasts: {
       boardSwitched: (name) => `Đã chuyển sang bo mạch ${name}`,
       disconnected: 'Đã ngắt kết nối USB.',
@@ -478,7 +457,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       saved: (name) => `Đã lưu file dự án "${name}".`,
       opened: (name) => `Đã mở dự án "${name}".`,
       openError: 'Không thể đọc file dự án.',
-      sampleLoaded: (title) => `Đã mở bài mẫu: ${title}`,
     },
     editor: {
       search: 'Tìm khối: nhiệt độ, servo…',
@@ -503,14 +481,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       cancel: 'Hủy',
     },
     docs: {
-      tab: 'Tài liệu',
-      toggleTitle: 'Ẩn / Hiện tài liệu bài học',
-      search: 'Tìm bài: siêu âm, servo…',
-      searchAria: 'Tìm bài học',
+      tab: 'Thư viện',
+      toggleTitle: 'Ẩn / Hiện thư viện bài học và bài mẫu',
+      search: 'Tìm bài: siêu âm, servo, RFID…',
+      searchAria: 'Tìm bài học và bài mẫu',
+      filterAria: 'Loại bài',
+      filters: { all: 'Tất cả', lesson: 'Bài học', sample: 'Bài mẫu' },
+      sample: 'Bài mẫu',
+      levels: { basic: 'Cơ bản', intermediate: 'Trung cấp', iot: 'IoT' },
+      relatedSamples: 'Bài mẫu với linh kiện này',
+      relatedLessons: 'Bài học liên quan',
       clearSearch: 'Xóa tìm kiếm',
       intro: 'Nhấn "Lắp" để linh kiện, dây nối và khối lệnh hiện ngay trên sandbox. Nhấn tên bài để đọc hướng dẫn.',
       noResults: (q) => `Không có bài nào khớp “${q}”`,
-      back: 'Tất cả bài học',
+      back: 'Quay lại thư viện',
       load: 'Đưa lên sandbox',
       loadShort: 'Lắp',
       loadTitle: 'Đưa linh kiện, dây nối và khối lệnh lên sandbox',
@@ -732,8 +716,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     header: {
       projectNameAria: 'Project name',
       projectNamePlaceholder: 'Project name...',
-      samples: 'Samples',
-      samplesTitle: 'Open STEM sample projects library',
       save: 'Save',
       saveTitle: 'Save project as JSON file',
       open: 'Open',
@@ -809,17 +791,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       logDisconnectingSerial: 'Temporarily disconnecting Serial Monitor to release the COM port...',
       logLoadingLocal: 'Loading bundled firmware',
     },
-    samplesModal: {
-      title: 'STEM Sample Projects Library',
-      subtitlePrefix: 'Pin assignments automatically adapt to',
-      wiringLabel: 'Wiring:',
-      openButton: 'Open Sample',
-      levels: {
-        basic: 'Basic',
-        intermediate: 'Intermediate',
-        iot: 'IoT',
-      },
-    },
     toasts: {
       boardSwitched: (name) => `Switched board to ${name}`,
       disconnected: 'USB disconnected.',
@@ -832,7 +803,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       saved: (name) => `Saved project "${name}".`,
       opened: (name) => `Opened project "${name}".`,
       openError: 'Unable to read project file.',
-      sampleLoaded: (title) => `Loaded sample: ${title}`,
     },
     editor: {
       search: 'Find a block: servo, temp…',
@@ -857,14 +827,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       cancel: 'Cancel',
     },
     docs: {
-      tab: 'Lessons',
-      toggleTitle: 'Show / Hide lessons',
-      search: 'Find a lesson: distance, servo…',
-      searchAria: 'Search lessons',
+      tab: 'Library',
+      toggleTitle: 'Show / Hide the library of lessons and samples',
+      search: 'Search: distance, servo, RFID…',
+      searchAria: 'Search lessons and samples',
+      filterAria: 'Kind of project',
+      filters: { all: 'All', lesson: 'Lessons', sample: 'Samples' },
+      sample: 'Sample',
+      levels: { basic: 'Basic', intermediate: 'Intermediate', iot: 'IoT' },
+      relatedSamples: 'Samples with this part',
+      relatedLessons: 'Related lessons',
       clearSearch: 'Clear search',
-      intro: 'Press "Build" to put the parts, wires and blocks on the sandbox. Press a title to read the lesson.',
-      noResults: (q) => `No lessons match “${q}”`,
-      back: 'All lessons',
+      intro: 'Press "Build" to put the parts, wires and blocks on the sandbox. Press a title to read more.',
+      noResults: (q) => `Nothing matches “${q}”`,
+      back: 'Back to the library',
       load: 'Put on sandbox',
       loadShort: 'Build',
       loadTitle: 'Put the parts, wires and blocks on the sandbox',

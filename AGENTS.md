@@ -1,6 +1,6 @@
 # AGENTS.md — Codex & AI Agent Guide for `software.smlab`
 
-`software.smlab` is a bilingual (`VI` / `EN`) browser-based Blockly visual IDE, interactive Wokwi circuit simulator (`@wokwi/elements`), automatic SVG wiring diagram generator, 72-example STEM curriculum library, and direct 1-click USB (`Web Serial API` + `esptool-js`) / independent Wi-Fi Hotspot OTA (`WebREPL` `192.168.4.1`) programmer for 13 microcontroller boards and 85+ sensors, displays, and actuators.
+`software.smlab` is a bilingual (`VI` / `EN`) browser-based Blockly visual IDE, interactive Wokwi circuit simulator (`@wokwi/elements`), automatic SVG wiring diagram generator, library of 112 lessons and 77 sample projects, and direct 1-click USB (`Web Serial API` + `esptool-js`) / independent Wi-Fi Hotspot OTA (`WebREPL` `192.168.4.1`) programmer for 13 microcontroller boards and 85+ sensors, displays, and actuators.
 
 - **Production URL:** `https://software-smlab.vercel.app`
 - **GitHub Repository:** `https://github.com/nghia-23730195/software-smlab.git` (`main`)
@@ -34,13 +34,14 @@ src/
 │   ├── looseBlocks.ts         # Detects & dims detached blocks that are not inside an entry hat block
 │   ├── palette.ts             # Scratch-style category rail styling & snap distance tuning
 │   └── toolbox.ts             # Categorized STEM toolbox definition
-├── components/                # React 19 UI (HeaderBar, BlocklyWorkspace, WokwiWorkbench, WiringPanel, CodePanel, SerialMonitor, FirmwareModal, SamplesModal, WirelessOtaModal, PaneResizer)
+├── components/                # React 19 UI (HeaderBar, BlocklyWorkspace, WokwiWorkbench, WiringPanel, CodePanel, SerialMonitor, FirmwareModal, DocsPanel, BlockPreview, WirelessOtaModal, PaneResizer)
+├── docs/                      # Library: lessons (lessons*.ts), samples.ts (lists src/projects samples next to their lesson), program.ts (free pins per board, append to project)
 ├── i18n/                      # Full Vietnamese (vi) & English (en) translations
-├── projects/                  # Project JSON serializer & 72 per-module STEM sample projects (samples.ts, samplesKit42.ts, samplesAdvanced.ts)
+├── projects/                  # Project JSON serializer & 77 per-module STEM sample projects (samples.ts, samplesKit42.ts, samplesAdvanced.ts)
 ├── serial/                    # WebSerialClient, WindowsSafeTransport (esptool-js), MicroPythonRepl (Raw REPL), WebReplClient (Wi-Fi OTA)
 ├── wiring/                    # AST-like Blockly workspace scanner -> SVG wiring schematic & pin table
 ├── wokwi/                     # Maps boards/modules to @wokwi/elements custom elements + live browser circuit simulator
-└── __tests__/                 # Vitest suites: platform.test.ts & blockEditor.test.ts
+└── __tests__/                 # Vitest suites: platform.test.ts, blockEditor.test.ts & docs.test.ts
 ```
 
 ---
@@ -52,6 +53,8 @@ src/
    - `category.contents` **must only** contain `{ kind: 'block', type: '...' }` items — **never** `{ kind: 'label' }` items (`blockSearch.ts` and `src/__tests__/blockEditor.test.ts` enforce `ToolboxBlock[]` strictly).
 2. **Sample Projects (`src/projects/samples*.ts`):**
    - Every entry in `SAMPLE_PROJECTS` must have **zero detached/loose blocks** (`markLooseBlocks(workspace)` must return `[]`) and must generate valid code for both MicroPython (`esp32-devkit`) and Arduino C++ (`arduino-uno`).
+   - Take pins only from the lists of the `board` argument (`board.adcPins[0]`, `board.pwmPins[1]`...). The library replaces them with free pins, so one position in one list must mean one signal of one part.
+   - Link a new sample to its lesson in `SAMPLE_TOPICS` (`src/docs/samples.ts`), and give every new hardware block a lesson in `src/docs/lessons*.ts` (`docs.test.ts` checks both).
 3. **Dual Codegen + Wiring + Wokwi Coverage:**
    - Every hardware/sensor block added to `src/blockly/blocks/` must have:
      1. MicroPython generator (`src/blockly/generators/*Py.ts` / `micropython.ts`)

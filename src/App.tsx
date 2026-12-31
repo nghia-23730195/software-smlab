@@ -7,7 +7,6 @@ import { DocsPanel } from './components/DocsPanel';
 import { FirmwareModal } from './components/FirmwareModal';
 import { HeaderBar, type WorkspaceViewMode } from './components/HeaderBar';
 import { PaneResizer } from './components/PaneResizer';
-import { SamplesModal } from './components/SamplesModal';
 import { SerialMonitor } from './components/SerialMonitor';
 import { StatusBar } from './components/StatusBar';
 import { WiringPanel } from './components/WiringPanel';
@@ -15,7 +14,7 @@ import { WirelessOtaModal } from './components/WirelessOtaModal';
 import { WokwiWorkbench } from './components/WokwiWorkbench';
 import { appendToState, buildLesson, pick, toWorkspaceState, usedPins, type Lesson } from './docs';
 import { getActiveLanguage, getTranslations, setActiveLanguage, type Language } from './i18n';
-import { SAMPLE_PROJECTS, type SampleProject } from './projects/samples';
+import { SAMPLE_PROJECTS } from './projects/samples';
 import {
   downloadProjectFile,
   loadAutosave,
@@ -119,7 +118,6 @@ export function App() {
   const [showSerialMonitor, setShowSerialMonitor] = useState<boolean>(true);
   const [paneSizes, setPaneSizes] = useState<SavedPaneSizes>(() => loadSavedPaneSizes());
   const centerSplitAreaRef = useRef<HTMLDivElement | null>(null);
-  const [showSamplesModal, setShowSamplesModal] = useState<boolean>(false);
   const [showFirmwareModal, setShowFirmwareModal] = useState<boolean>(false);
   const [missingMpPrompt, setMissingMpPrompt] = useState<boolean>(false);
   const [showWirelessModal, setShowWirelessModal] = useState<boolean>(false);
@@ -458,16 +456,6 @@ export function App() {
     }
   };
 
-  const handleSelectSample = (sample: SampleProject) => {
-    const state = sample.buildWorkspaceState(board);
-    const localizedTitle = sample.title[language];
-    setProjectName(localizedTitle.replace(/^\d+\.\s*/, ''));
-    workspaceRef.current?.loadWorkspaceState(state);
-    setProgramKey((n) => n + 1);
-    setShowSamplesModal(false);
-    showToast('success', t.toasts.sampleLoaded(localizedTitle));
-  };
-
   const putLessonOnSandbox = (lesson: Lesson, mode: 'replace' | 'append') => {
     const editor = workspaceRef.current;
     if (!editor) return;
@@ -521,7 +509,6 @@ export function App() {
         onUploadMainPy={handleUploadMainPy}
         onDownloadIno={handleDownloadIno}
         onStop={handleStop}
-        onOpenSamples={() => setShowSamplesModal(true)}
         onOpenFirmware={() => {
           setMissingMpPrompt(false);
           setShowFirmwareModal(true);
@@ -789,15 +776,6 @@ export function App() {
       />
 
       {/* Modals */}
-      {showSamplesModal && (
-        <SamplesModal
-          language={language}
-          board={board}
-          onSelectSample={handleSelectSample}
-          onClose={() => setShowSamplesModal(false)}
-        />
-      )}
-
       {showFirmwareModal && (
         <FirmwareModal
           language={language}

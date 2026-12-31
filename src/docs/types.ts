@@ -25,11 +25,23 @@ export type LessonGroup =
   | 'kit_output'
   | 'kit_actuator'
   | 'display'
+  | 'wifi'
   | 'adv_agri'
   | 'adv_weather'
   | 'adv_med'
   | 'adv_robot'
   | 'adv_ind';
+
+export type LessonFilter = 'all' | 'lesson' | 'sample';
+
+export interface SampleInfo {
+  level: 'basic' | 'intermediate' | 'iot';
+  /** Name of the part, such as "DHT11 / XHT11". */
+  part?: string;
+  wiring: Text;
+  /** Ids of the lessons that teach its parts. */
+  topics: string[];
+}
 
 export interface Lesson {
   id: string;
@@ -37,13 +49,15 @@ export interface Lesson {
   /** What you will build. */
   goal: Text;
   /** How the part works. */
-  how: Text;
+  how?: Text;
   /** Something to try next. */
-  challenge: Text;
+  challenge?: Text;
   /** Safety or accuracy warning. */
   warning?: Text;
   sim?: SimControl;
   /** Needs a spare hardware serial port. */
   uart?: boolean;
+  /** Set on the ready-made projects from src/projects: a program without a full lesson around it. */
+  sample?: SampleInfo;
   build: (k: LessonKit) => LessonProgram;
 }

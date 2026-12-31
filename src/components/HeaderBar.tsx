@@ -11,7 +11,6 @@ import {
   Plug,
   Save,
   Square,
-  LibraryBig,
   Terminal,
   Unplug,
   Upload,
@@ -51,7 +50,6 @@ interface HeaderBarProps {
   onUploadMainPy: () => void;
   onDownloadIno: () => void;
   onStop: () => void;
-  onOpenSamples: () => void;
   onOpenFirmware: () => void;
   onSaveProject: () => void;
   onLoadProjectClick: () => void;
@@ -99,7 +97,6 @@ export function HeaderBar({
   onUploadMainPy,
   onDownloadIno,
   onStop,
-  onOpenSamples,
   onOpenFirmware,
   onSaveProject,
   onLoadProjectClick,
@@ -138,12 +135,18 @@ export function HeaderBar({
         <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
-            onClick={onOpenSamples}
-            className="flex h-7 shrink-0 items-center gap-1.5 rounded border border-[#D8DCD6] bg-[#FAFBF9] px-2 text-xs font-medium whitespace-nowrap text-[#141615] transition hover:border-[#0F766E] hover:bg-[#E6F4F1] hover:text-[#0F766E]"
-            title={t.samplesTitle}
+            onClick={onToggleDocsPanel}
+            aria-pressed={showDocsPanel}
+            aria-label={docs.tab}
+            className={`flex h-7 shrink-0 items-center gap-1.5 rounded border px-2 text-xs font-medium whitespace-nowrap transition hover:border-[#0F766E] hover:bg-[#E6F4F1] hover:text-[#0F766E] ${
+              showDocsPanel
+                ? 'border-[#99DCD2] bg-[#E6F4F1] text-[#0F766E]'
+                : 'border-[#D8DCD6] bg-[#FAFBF9] text-[#141615]'
+            }`}
+            title={docs.toggleTitle}
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
-            <span className="hidden sm:inline">{t.samples}</span>
+            <span className="hidden sm:inline">{docs.tab}</span>
           </button>
           <button
             type="button"
@@ -379,21 +382,6 @@ export function HeaderBar({
         </div>
 
         <span className="mx-0.5 h-4 w-px shrink-0 bg-[#E2E5E0]" aria-hidden="true" />
-
-        <button
-          type="button"
-          onClick={onToggleDocsPanel}
-          className={`flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs font-medium whitespace-nowrap transition ${
-            showDocsPanel
-              ? 'bg-[#E6F4F1] font-semibold text-[#0F766E] ring-1 ring-[#99DCD2]'
-              : 'text-[#6B726E] hover:bg-[#F5F6F4] hover:text-[#141615]'
-          }`}
-          title={docs.toggleTitle}
-          aria-label={docs.toggleTitle}
-        >
-          <LibraryBig className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden min-[115rem]:inline">{docs.tab}</span>
-        </button>
 
         <button
           type="button"

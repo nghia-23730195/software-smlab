@@ -199,7 +199,7 @@ export function usedPins(state: Record<string, unknown>, board: BoardConfig): Se
   );
 }
 
-function stack(first?: BlockJson): BlockJson[] {
+export function stack(first?: BlockJson): BlockJson[] {
   const result: BlockJson[] = [];
   for (let cur = first; cur; cur = cur.next?.block) result.push(cur);
   return result;

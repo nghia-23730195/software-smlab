@@ -11,17 +11,16 @@ Nền tảng Web lập trình kéo-thả trực quan (Blockly), mô phỏng mạ
   - Khối đang chạy phát sáng khi mô phỏng; khối chưa gắn vào chương trình được làm mờ và báo "sẽ không chạy".
   - Hoàn tác / làm lại, xếp gọn, thu phóng vừa khung; mở bài mẫu hay xóa hết đều hoàn tác được.
   - Hàm và "thay đổi biến" chạy trên cả MicroPython, Arduino C++ và trình mô phỏng.
-- **Tài liệu bài học ngay trong ứng dụng:**
-  - 112 bài theo từng linh kiện và các dự án hoàn chỉnh (đèn thông minh, vườn thông minh, thùng rác thông minh…), song ngữ, tìm không cần gõ dấu.
-  - Nhấn **Lắp** là linh kiện, dây nối và khối lệnh hiện ngay trên sandbox; **Thêm vào bài** giữ nguyên bài đang làm và tự chọn chân còn trống.
-  - Bảng nối dây và chương trình mẫu tự đổi theo bo mạch đang chọn.
+- **Thư viện 112 bài học và 77 bài mẫu ngay trong ứng dụng:**
+  - Bài học và bài mẫu của cùng một linh kiện nằm cạnh nhau, song ngữ, tìm nhanh không dấu theo tên linh kiện (`DHT11`, `RFID`, `MPU9250`, `pH`, `LCD 2004`...).
+  - Nhấn **Lắp** là linh kiện, dây nối và khối lệnh hiện ngay trên sandbox; **Thêm vào bài** giữ nguyên bài đang làm.
+  - Tự chọn chân còn trống theo bo mạch đang chọn, kể cả với bài mẫu.
 - **13 dòng vi điều khiển:**
   - **Espressif (MicroPython):** `ESP32 DevKit V1`, `ESP32-S3`, `ESP32-C3`, `ESP32-S2`, `ESP32-C6`, `ESP8266`
   - **Arduino (C++ `.ino`):** `Arduino Uno R3`, `Arduino Nano`, `Arduino Mega 2560`, `Arduino Uno R4 WiFi`
   - **Raspberry Pi (MicroPython):** `Raspberry Pi Pico / Pico W (RP2040)`, `Pico 2 / 2 W (RP2350)`
   - **STM32 (MicroPython):** `STM32F411 Black Pill`
 - **85+ khối cảm biến, màn hình & cơ cấu chấp hành:** Bao trọn bộ **42-in-1 STEM Kit** (6 nhóm), **5 nhóm cảm biến chuyên sâu** (Nông nghiệp & Thủy canh, Khí tượng & Bụi mịn PM2.5, Y tế & Sinh trắc, Robot/IMU 9 trục/GPS/ToF, Công nghiệp & Điện năng AC/DC) cùng màn hình **OLED SSD1306, LCD 1602 I2C, LCD 2004 I2C** — tự sinh driver MicroPython thuần không phụ thuộc thư viện ngoài và code Arduino C++ chuẩn.
-- **72 bài mẫu STEM theo từng module:** Tích hợp khung tìm kiếm nhanh không dấu theo tên linh kiện (`DHT11`, `RFID`, `MPU9250`, `pH`, `LCD 2004`...) và tự động đổi chân GPIO theo bo mạch đang chọn.
 - **Bàn mạch & Mô phỏng kiểu Wokwi (`@wokwi/elements`):** Hiển thị linh kiện thật, đi dây vuông góc tự động theo chân GPIO, cho phép kéo-thả linh kiện, nối thêm dây và bấm **Mô phỏng mạch** ngay trên trình duyệt.
 - **Sơ đồ đấu nối mạch tự động:** Vẽ sơ đồ SVG + bảng kiểm tra chân cắm theo thời gian thực và xuất file `.svg`.
 - **Nạp USB chủ động & Nạp Không Dây 1-1 (`192.168.4.1`):**
@@ -69,7 +68,7 @@ src/
 ├── docs/                   # Bài học: nội dung, chương trình mẫu, tự chọn chân trống theo bo mạch
 ├── components/             # Giao diện React (HeaderBar, WokwiWorkbench, WiringPanel, CodePanel, SerialMonitor, Modals)
 ├── i18n/                   # Từ điển song ngữ Tiếng Việt & Tiếng Anh
-├── projects/               # Lưu/mở file dự án (.json) & 7 bài mẫu STEM
+├── projects/               # Lưu/mở file dự án (.json) & 77 bài mẫu STEM
 ├── serial/                 # Giao tiếp Web Serial, MicroPython Raw REPL, WebREPL Wi-Fi OTA & esptool-js
 ├── wiring/                 # Trích xuất sơ đồ nối dây tự động từ cây khối lệnh
 ├── wokwi/                  # Ánh xạ linh kiện @wokwi/elements & trình mô phỏng mạch trên trình duyệt
