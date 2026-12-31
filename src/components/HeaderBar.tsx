@@ -244,7 +244,7 @@ export function HeaderBar({
             <button
               type="button"
               onClick={onRunRam}
-              disabled={!isConnected || isBusy}
+              disabled={(!webSerialSupported && !isWifiActive) || isBusy}
               title={t.runRamTitle}
               className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#D8DCD6] bg-white px-2.5 text-xs font-medium whitespace-nowrap text-[#141615] transition hover:bg-[#F5F6F4] disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -255,7 +255,7 @@ export function HeaderBar({
             <button
               type="button"
               onClick={onUploadMainPy}
-              disabled={!isConnected || isBusy}
+              disabled={(!webSerialSupported && !isWifiActive) || isBusy}
               title={t.uploadBoardTitle}
               className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[#0F766E] px-3 text-xs font-semibold whitespace-nowrap text-white transition hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-40"
             >

@@ -1,4 +1,14 @@
-import { AlertCircle, CheckCircle2, ExternalLink, FileUp, Loader2, X, Zap } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  FileUp,
+  Loader2,
+  RefreshCw,
+  Usb,
+  X,
+  Zap,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { BoardConfig } from '../boards';
 import { getTranslations, type Language } from '../i18n';
@@ -10,9 +20,9 @@ interface FirmwareModalProps {
   board: BoardConfig;
   existingPort?: SerialPort | null;
   missingMicroPythonPrompt?: boolean;
-  isConnectedToSerial: boolean;
   onDisconnectSerial: () => Promise<void>;
-  onReconnectAndUpload?: () => Promise<void>;
+  onPortSelected?: (port: SerialPort) => void;
+  onReconnectAndUpload?: (flashedPort?: SerialPort) => Promise<void>;
   onClose: () => void;
 }
 
@@ -21,14 +31,16 @@ export function FirmwareModal({
   board,
   existingPort,
   missingMicroPythonPrompt,
-  isConnectedToSerial,
   onDisconnectSerial,
+  onPortSelected,
   onReconnectAndUpload,
   onClose,
 }: FirmwareModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [hasLocalBundle, setHasLocalBundle] = useState(false);
   const [eraseAll, setEraseAll] = useState(true);
+  const [autoUploadCode, setAutoUploadCode] = useState(true);
+  const [baudrate, setBaudrate] = useState<460800 | 115200>(460800);
   const [flashing, setFlashing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [logs, setLogs] = useState<string[]>([]);
@@ -61,7 +73,7 @@ export function FirmwareModal({
     setLogs((prev) => [...prev, line]);
   };
 
-  const handleFlash = async (useLocalBundle: boolean) => {
+  const handleFlash = async (useLocalBundle: boolean, forceRequestPort = false) => {
     setError(null);
     setDone(false);
     setProgress(0);
@@ -75,10 +87,9 @@ export function FirmwareModal({
     try {
       setFlashing(true);
 
-      if (isConnectedToSerial) {
-        appendLog(t.logDisconnectingSerial);
-        await onDisconnectSerial();
-      }
+      // Always release any Serial Monitor lock unconditionally so Windows frees COMx
+      appendLog(t.logDisconnectingSerial);
+      await onDisconnectSerial();
 
       let firmwareBytes: Uint8Array;
       if (useLocalBundle) {
@@ -95,20 +106,36 @@ export function FirmwareModal({
         firmwareBytes = new Uint8Array(await selectedFile.arrayBuffer());
       }
 
-      await flashMicroPythonFirmware({
+      const flashedPort = await flashMicroPythonFirmware({
         board,
         firmwareBytes,
         existingPort,
+        forceRequestPort,
         eraseAll,
+        baudrate,
+        language,
         onLog: appendLog,
         onProgress: setProgress,
       });
 
+      onPortSelected?.(flashedPort);
       setDone(true);
+
+      if (autoUploadCode && onReconnectAndUpload) {
+        appendLog(
+          language === 'en'
+            ? 'Waiting 1.5s for MicroPython boot, then uploading your blocks automatically...'
+            : 'Đang chờ mạch khởi động MicroPython (1.5s) để tự động nạp luôn chương trình của bạn...',
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await onReconnectAndUpload(flashedPort);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      appendLog(`Error: ${msg}`);
+      if (!msg.toLowerCase().includes('no port selected')) {
+        setError(msg);
+        appendLog(`Error: ${msg}`);
+      }
     } finally {
       setFlashing(false);
     }
@@ -116,7 +143,7 @@ export function FirmwareModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141615]/45 p-4">
-      <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-[#D8DCD6] bg-white">
+      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-[#D8DCD6] bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-[#E2E5E0] bg-[#FAFBF9] px-5 py-3.5">
           <div>
             <h3 className="text-sm font-semibold text-[#141615]">{t.title}</h3>
@@ -135,20 +162,20 @@ export function FirmwareModal({
           </button>
         </div>
 
-        <div className="space-y-4 overflow-y-auto p-5 text-sm">
+        <div className="space-y-3.5 overflow-y-auto p-5 text-sm">
           {missingMicroPythonPrompt && (
             <div className="flex items-start gap-2 rounded-md border border-[#F59E0B] bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
               <div>
                 <p className="font-semibold">
                   {language === 'en'
-                    ? 'MicroPython Firmware not detected on your board!'
-                    : 'Phát hiện mạch chưa cài sẵn MicroPython (hoặc đang chứa code Arduino C++ cũ)!'}
+                    ? 'First-time board setup (or Arduino C++ detected on ESP32)!'
+                    : 'Mạch mới hoặc đang chứa code Arduino C++ — cài MicroPython trực tiếp từ web!'}
                 </p>
                 <p className="mt-0.5">
                   {language === 'en'
-                    ? 'Click "1-Click Flash" below to install official MicroPython firmware in ~15 seconds. You only need to do this ONCE per board.'
-                    : 'Chỉ cần nhấn nút "Nạp 1 chạm" màu xanh bên dưới để cài MicroPython tự động trong ~15 giây (chỉ cần nạp 1 lần duy nhất cho mạch mới hoặc sau khi nạp C++).'}
+                    ? 'Click "1-Click Flash & Upload" below. The browser will install MicroPython and automatically upload your program in ~15 seconds.'
+                    : 'Chỉ cần nhấn nút "Nạp 1 chạm" màu xanh bên dưới — website sẽ tự cài MicroPython và tự nạp luôn chương trình của bạn trong ~15 giây (không cần phần mềm ngoài).'}
                 </p>
               </div>
             </div>
@@ -183,8 +210,8 @@ export function FirmwareModal({
                     </li>
                     <li>
                       {language === 'en'
-                        ? 'Copy the .uf2 file into the mounted RPI-RP2 / RP2350 drive. The board reboots automatically.'
-                        : 'Chép file .uf2 vào ổ đĩa USB RPI-RP2 / RP2350 vừa hiện ra. Mạch sẽ tự khởi động lại.'}
+                        ? 'Copy the .uf2 file into the mounted RPI-RP2 / RP2350 drive. Once rebooted, click "Upload" right on this website!'
+                        : 'Chép file .uf2 vào ổ đĩa RPI-RP2 / RP2350. Sau khi mạch tự khởi động lại, bạn nhấn "Nạp mạch" trực tiếp trên website!'}
                     </li>
                   </ol>
                 </>
@@ -217,8 +244,8 @@ export function FirmwareModal({
                     </li>
                     <li>
                       {language === 'en'
-                        ? 'Use "Connect USB" here anytime to view live Serial Monitor output (115200 baud).'
-                        : 'Bạn vẫn có thể nhấn "Kết nối USB" ngay tại đây để xem Serial Monitor (115200 baud).'}
+                        ? 'Tip: ESP32 boards support 100% direct 1-click USB & Wi-Fi flashing straight from the browser without any external IDE.'
+                        : 'Mẹo: Các dòng mạch ESP32 hỗ trợ nạp trực tiếp 100% ngay trên trình duyệt web mà không cần cài thêm phần mềm nào.'}
                     </li>
                   </ol>
                 </>
@@ -249,8 +276,8 @@ export function FirmwareModal({
                     </li>
                     <li>
                       {language === 'en'
-                        ? 'Flash with STM32CubeProgrammer or dfu-util, then click "Connect USB" here.'
-                        : 'Nạp bằng STM32CubeProgrammer hoặc dfu-util, sau đó nhấn "Kết nối USB" tại đây.'}
+                        ? 'Flash with STM32CubeProgrammer or dfu-util, then click "Upload" directly here.'
+                        : 'Nạp bằng STM32CubeProgrammer hoặc dfu-util, sau đó nhấn "Nạp mạch" trực tiếp tại đây.'}
                     </li>
                   </ol>
                 </>
@@ -258,10 +285,111 @@ export function FirmwareModal({
             </div>
           ) : (
             <>
-              <div className="rounded-md border border-[#E2E5E0] bg-[#FAFBF9] p-3.5 text-xs text-[#2F3331]">
-                <p className="font-semibold text-[#141615]">{t.guideTitle}</p>
-                <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[#4A4F4C]">
-                  <li>
+              {hasLocalBundle && (
+                <div className="space-y-2.5 rounded-md border border-[#99DCD2] bg-[#F1FAF8] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs text-[#0F524C]">
+                      <p className="font-semibold text-[#0F766E]">
+                        {language === 'en'
+                          ? `Direct Browser Flash Ready (${board.shortName})`
+                          : `Nạp trực tiếp từ Website cho ${board.shortName} (Không cần tải file)`}
+                      </p>
+                      <p className="mt-0.5 text-[#3B6963]">
+                        {language === 'en'
+                          ? 'Firmware is pre-integrated on the website. Plug in USB and flash in 1 click.'
+                          : 'Firmware MicroPython đã tích hợp sẵn trên web. Cắm cáp USB và nhấn nạp ngay.'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={flashing}
+                        onClick={() => void handleFlash(true, false)}
+                        className="flex items-center gap-1.5 rounded-md bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#115E59] disabled:opacity-50"
+                      >
+                        {flashing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                        <span>{t.flashOneClick}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={flashing}
+                        onClick={() => void handleFlash(true, true)}
+                        title={
+                          language === 'en'
+                            ? 'Pick USB COM port manually and flash'
+                            : 'Mở bảng chọn lại cổng COM USB rồi nạp'
+                        }
+                        className="flex items-center gap-1 rounded-md border border-[#99DCD2] bg-white px-2.5 py-2 text-xs font-medium text-[#0F766E] transition hover:bg-[#E6F4F1] disabled:opacity-50"
+                      >
+                        <Usb className="h-3.5 w-3.5" />
+                        <span>{language === 'en' ? 'Pick USB Port' : 'Chọn cổng USB'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2 rounded-md border border-[#E2E5E0] bg-[#FAFBF9] p-3 text-xs text-[#4A4F4C]">
+                {onReconnectAndUpload && (
+                  <label className="flex items-center gap-2 font-medium text-[#141615]">
+                    <input
+                      type="checkbox"
+                      checked={autoUploadCode}
+                      disabled={flashing}
+                      onChange={(e) => setAutoUploadCode(e.target.checked)}
+                      className="rounded border-[#C9CEC6] accent-[#0F766E]"
+                    />
+                    <span>
+                      {language === 'en'
+                        ? 'Automatically connect & upload my Blockly program right after flashing'
+                        : 'Tự động kết nối & nạp luôn chương trình khối lệnh sau khi cài xong Firmware'}
+                    </span>
+                  </label>
+                )}
+
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={eraseAll}
+                    disabled={flashing}
+                    onChange={(e) => setEraseAll(e.target.checked)}
+                    className="rounded border-[#C9CEC6] accent-[#0F766E]"
+                  />
+                  <span>{t.eraseAllLabel}</span>
+                </label>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span>
+                    {language === 'en' ? 'USB Flash Speed:' : 'Tốc độ nạp USB:'}
+                  </span>
+                  <select
+                    value={baudrate}
+                    disabled={flashing}
+                    onChange={(e) => setBaudrate(Number(e.target.value) as 460800 | 115200)}
+                    className="rounded border border-[#D8DCD6] bg-white px-2 py-1 font-mono text-[11px] text-[#141615] focus:border-[#0F766E] focus:outline-none"
+                  >
+                    <option value={460800}>
+                      {language === 'en' ? '460800 baud (Fast ~15s)' : '460800 baud (Nhanh ~15s)'}
+                    </option>
+                    <option value={115200}>
+                      {language === 'en'
+                        ? '115200 baud (Safe mode for CP2102 / CH340)'
+                        : '115200 baud (Ổn định cao cho CP2102 / CH340)'}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <details className="rounded-md border border-[#E2E5E0] bg-white px-3.5 py-2.5 text-xs text-[#4A4F4C]">
+                <summary className="cursor-pointer font-medium text-[#2F3331] select-none">
+                  {hasLocalBundle
+                    ? language === 'en'
+                      ? 'Advanced: Or select a custom .bin firmware file from your PC'
+                      : 'Tùy chọn nâng cao: Chọn file .bin tùy chỉnh từ máy tính'
+                    : t.pickFileLabel}
+                </summary>
+                <div className="mt-2.5 space-y-2">
+                  <p className="text-[11px] text-[#5C615E]">
                     {t.guideStep1Prefix} {board.shortName} {t.guideStep1At}{' '}
                     <a
                       href={board.officialFirmwareUrl}
@@ -271,67 +399,27 @@ export function FirmwareModal({
                     >
                       micropython.org <ExternalLink className="h-3 w-3" />
                     </a>
-                    .
-                  </li>
-                  <li>
-                    {t.guideStep2Prefix} <strong>{t.guideStep2Strong}</strong>.
-                  </li>
-                  <li>
-                    {t.guideStep3Prefix} <strong>BOOT</strong> {t.guideStep3Suffix}
-                  </li>
-                </ol>
-              </div>
-
-              {hasLocalBundle && (
-                <div className="flex items-center justify-between rounded-md border border-[#B7DFC5] bg-[#F1FAF4] p-3">
-                  <div className="text-xs text-[#156A36]">
-                    <p className="font-semibold">
-                      {t.offlineReadyTitle} {board.shortName}
-                    </p>
-                    <p>{t.offlineReadyDesc}</p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={flashing}
-                    onClick={() => handleFlash(true)}
-                    className="rounded-md bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59] disabled:opacity-50"
-                  >
-                    {t.flashOneClick}
-                  </button>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#141615]">{t.pickFileLabel}</label>
-                <label className="flex cursor-pointer items-center justify-between rounded-md border border-dashed border-[#C9CEC6] bg-[#FAFBF9] px-3 py-3 text-xs text-[#4A4F4C] transition hover:border-[#0F766E] hover:bg-white">
-                  <span className="flex items-center gap-2 truncate">
-                    <FileUp className="h-4 w-4 shrink-0 text-[#0F766E]" />
-                    <span className="truncate font-mono">
-                      {selectedFile
-                        ? `${selectedFile.name} (${(selectedFile.size / 1024).toFixed(0)} KB)`
-                        : t.pickFilePlaceholder}
+                    . {t.guideStep3Prefix} <strong>BOOT</strong> {t.guideStep3Suffix}
+                  </p>
+                  <label className="flex cursor-pointer items-center justify-between rounded-md border border-dashed border-[#C9CEC6] bg-[#FAFBF9] px-3 py-2.5 text-xs text-[#4A4F4C] transition hover:border-[#0F766E] hover:bg-white">
+                    <span className="flex items-center gap-2 truncate">
+                      <FileUp className="h-4 w-4 shrink-0 text-[#0F766E]" />
+                      <span className="truncate font-mono">
+                        {selectedFile
+                          ? `${selectedFile.name} (${(selectedFile.size / 1024).toFixed(0)} KB)`
+                          : t.pickFilePlaceholder}
+                      </span>
                     </span>
-                  </span>
-                  <input
-                    type="file"
-                    accept=".bin"
-                    disabled={flashing}
-                    className="hidden"
-                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                  />
-                </label>
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-[#4A4F4C]">
-                <input
-                  type="checkbox"
-                  checked={eraseAll}
-                  disabled={flashing}
-                  onChange={(e) => setEraseAll(e.target.checked)}
-                  className="rounded border-[#C9CEC6] accent-[#0F766E]"
-                />
-                <span>{t.eraseAllLabel}</span>
-              </label>
+                    <input
+                      type="file"
+                      accept=".bin"
+                      disabled={flashing}
+                      className="hidden"
+                      onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </div>
+              </details>
 
               {(flashing || progress > 0) && (
                 <div className="space-y-1.5">
@@ -349,9 +437,29 @@ export function FirmwareModal({
               )}
 
               {error && (
-                <div className="flex items-start gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
-                  <span>{error}</span>
+                <div className="space-y-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+                    <span className="leading-relaxed">{error}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pl-6">
+                    <button
+                      type="button"
+                      disabled={flashing || (!selectedFile && !hasLocalBundle)}
+                      onClick={() => {
+                        setBaudrate(115200);
+                        void handleFlash(!selectedFile && hasLocalBundle, true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded bg-[#DC2626] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>
+                        {language === 'en'
+                          ? 'Reselect USB Port & Flash (Safe 115200)'
+                          : 'Chọn lại cổng USB & Nạp (Chế độ ổn định 115200)'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -397,7 +505,7 @@ export function FirmwareModal({
             <button
               type="button"
               disabled={flashing || (!selectedFile && !hasLocalBundle)}
-              onClick={() => handleFlash(!selectedFile && hasLocalBundle)}
+              onClick={() => void handleFlash(!selectedFile && hasLocalBundle, false)}
               className="flex items-center gap-1.5 rounded-md bg-[#0F766E] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-45"
             >
               {flashing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}

@@ -178,6 +178,11 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // Pause USB hotplug auto-connect while FirmwareModal is open so bootloader resets never steal the COM port
+  useEffect(() => {
+    serialClientRef.current?.setAutoConnectEnabled(!showFirmwareModal);
+  }, [showFirmwareModal]);
+
   // Initialize USB WebSerialClient, Wi-Fi WebReplClient & MicroPythonRepl
   useEffect(() => {
     const usbClient = new WebSerialClient();
@@ -320,19 +325,34 @@ export function App() {
     await repl.provisionWirelessOta(config, otaPass);
   };
 
+  const ensureDirectConnection = async (): Promise<boolean> => {
+    const repl = replRef.current;
+    const usbClient = serialClientRef.current;
+    if (!repl || !usbClient) return false;
+    if (repl.getTransport().isConnected()) return true;
+
+    repl.setTransport(usbClient);
+    setConnectionMode('usb');
+    await usbClient.ensureConnected(115200);
+    return true;
+  };
+
   const handleRunRam = async () => {
     const repl = replRef.current;
     if (!repl) return;
     try {
       setShowSerialMonitor(true);
+      await ensureDirectConnection();
       await repl.runInRam(pythonCode);
       showToast('success', t.toasts.runSuccess);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.toLowerCase().includes('no port selected')) return;
       if (err instanceof NoMicroPythonError) {
         setMissingMpPrompt(true);
         setShowFirmwareModal(true);
       }
-      showToast('error', err instanceof Error ? err.message : String(err));
+      showToast('error', msg);
     }
   };
 
@@ -341,14 +361,17 @@ export function App() {
     if (!repl) return;
     try {
       setShowSerialMonitor(true);
+      await ensureDirectConnection();
       await repl.uploadMainPy(pythonCode);
       showToast('success', t.toasts.uploadSuccess);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.toLowerCase().includes('no port selected')) return;
       if (err instanceof NoMicroPythonError) {
         setMissingMpPrompt(true);
         setShowFirmwareModal(true);
       }
-      showToast('error', err instanceof Error ? err.message : String(err));
+      showToast('error', msg);
     }
   };
 
@@ -729,19 +752,23 @@ export function App() {
           board={board}
           existingPort={serialClientRef.current?.getLastPort()}
           missingMicroPythonPrompt={missingMpPrompt}
-          isConnectedToSerial={
-            connectionMode === 'usb' && (connectionStatus === 'connected' || connectionStatus === 'busy')
-          }
           onDisconnectSerial={async () => {
             await serialClientRef.current?.disconnect();
           }}
-          onReconnectAndUpload={async () => {
+          onPortSelected={(port) => {
+            serialClientRef.current?.setLastPort(port);
+          }}
+          onReconnectAndUpload={async (flashedPort) => {
             setShowFirmwareModal(false);
             setMissingMpPrompt(false);
             const usbClient = serialClientRef.current;
             const repl = replRef.current;
             if (!usbClient || !repl) return;
             try {
+              if (flashedPort) {
+                usbClient.setLastPort(flashedPort);
+              }
+              usbClient.setAutoConnectEnabled(true);
               repl.setTransport(usbClient);
               setConnectionMode('usb');
               await usbClient.connect(115200, true);

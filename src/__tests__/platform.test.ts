@@ -8,8 +8,15 @@ import { getTranslations, setActiveLanguage } from '../i18n';
 import { SAMPLE_CATEGORIES, SAMPLE_PROJECTS } from '../projects/samples';
 import { parseProjectJson, serializeProject } from '../projects/serializer';
 import { buildWirelessBootPy, MicroPythonRepl, NoMicroPythonError } from '../serial/micropythonRepl';
+import { WindowsSafeTransport } from '../serial/firmwareFlasher';
 import { WebReplClient } from '../serial/webReplClient';
-import type { DataListener, ReplTransport } from '../serial/webSerialClient';
+import {
+  formatSerialOpenError,
+  isPortOpenError,
+  WebSerialClient,
+  type DataListener,
+  type ReplTransport,
+} from '../serial/webSerialClient';
 import { extractWiringConnections } from '../wiring/extractConnections';
 import { BlocklyCircuitSimulator } from '../wokwi/blockSimulator';
 import {
@@ -876,4 +883,101 @@ describe('Verified MicroPython Raw REPL Handshake', () => {
     const repl = new MicroPythonRepl(silentTransport);
     await expect(repl.uploadMainPy('print("ok")')).rejects.toBeInstanceOf(NoMicroPythonError);
   }, 10000);
+});
+
+describe('Windows WebSerial COM Port Lock Teardown & Auto-Retry', () => {
+  function createMockWindowsSerialPort(failFirstOpenCount = 0) {
+    let isOpen = false;
+    let openAttempts = 0;
+    let closeCalls = 0;
+    let readCancelResolve: (() => void) | null = null;
+    let readableStream: ReadableStream<Uint8Array> | null = null;
+    let writableStream: WritableStream<Uint8Array> | null = null;
+
+    const port = {
+      get readable() {
+        return isOpen ? readableStream : null;
+      },
+      get writable() {
+        return isOpen ? writableStream : null;
+      },
+      getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea60 }),
+      setSignals: async () => {},
+      open: async () => {
+        openAttempts += 1;
+        if (isOpen) {
+          throw new DOMException("Failed to execute 'open' on 'SerialPort': The port is already open.", 'InvalidStateError');
+        }
+        if (openAttempts <= failFirstOpenCount) {
+          throw new DOMException("Failed to execute 'open' on 'SerialPort': Failed to open serial port.", 'NetworkError');
+        }
+        isOpen = true;
+        readableStream = new ReadableStream<Uint8Array>({
+          pull: () =>
+            new Promise<void>((resolve) => {
+              readCancelResolve = resolve;
+            }),
+          cancel: () => {
+            readCancelResolve?.();
+          },
+        });
+        writableStream = new WritableStream<Uint8Array>({
+          write: () => {},
+        });
+      },
+      close: async () => {
+        closeCalls += 1;
+        if (readableStream?.locked || writableStream?.locked) {
+          throw new TypeError('Cannot close a locked stream');
+        }
+        isOpen = false;
+        readableStream = null;
+        writableStream = null;
+      },
+      getStats: () => ({ isOpen, openAttempts, closeCalls }),
+    };
+
+    return port as unknown as SerialPort & {
+      getStats: () => { isOpen: boolean; openAttempts: number; closeCalls: number };
+    };
+  }
+
+  it('releases active reader/writer locks completely before closing SerialPort in WebSerialClient', async () => {
+    const client = new WebSerialClient();
+    const mockPort = createMockWindowsSerialPort(1);
+
+    // Recovers automatically when first open fails with transient Windows COM lock
+    await client.openAuthorizedPort(mockPort, 115200);
+    expect(client.isConnected()).toBe(true);
+    expect(mockPort.getStats().openAttempts).toBe(2);
+    expect(mockPort.getStats().isOpen).toBe(true);
+
+    // Disconnect releases reader & writer locks cleanly so port.close() actually closes the port
+    await client.disconnect(20);
+    expect(client.isConnected()).toBe(false);
+    expect(mockPort.getStats().isOpen).toBe(false);
+    expect(mockPort.readable).toBeNull();
+    expect(mockPort.writable).toBeNull();
+  });
+
+  it('retries WindowsSafeTransport.connect() when Windows CP2102 driver delays releasing COM handle', async () => {
+    const mockPort = createMockWindowsSerialPort(2);
+    const retryLogs: string[] = [];
+    const transport = new WindowsSafeTransport(mockPort, 'vi', (msg) => retryLogs.push(msg));
+
+    await transport.connect(115200);
+    expect(mockPort.getStats().openAttempts).toBe(3);
+    expect(mockPort.getStats().isOpen).toBe(true);
+    expect(retryLogs.length).toBe(2);
+
+    await transport.disconnect();
+    expect(mockPort.getStats().isOpen).toBe(false);
+  });
+
+  it('detects and translates persistent Windows COM lock errors into clear troubleshooting steps', () => {
+    const err = new Error("Failed to execute 'open' on 'SerialPort': Failed to open serial port.");
+    expect(isPortOpenError(err)).toBe(true);
+    expect(formatSerialOpenError(err, 'vi')).toContain('VS Code');
+    expect(formatSerialOpenError(err, 'en')).toContain('Serial Monitor');
+  });
 });
