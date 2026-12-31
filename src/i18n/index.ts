@@ -1,3 +1,5 @@
+import type { SimControl } from '../docs/types';
+
 export type Language = 'vi' | 'en';
 
 const LANG_STORAGE_KEY = 'esp32-blockly-studio:lang';
@@ -152,6 +154,34 @@ export interface Translations {
     loadError: string;
     ok: string;
     cancel: string;
+  };
+  docs: {
+    tab: string;
+    toggleTitle: string;
+    search: string;
+    searchAria: string;
+    clearSearch: string;
+    intro: string;
+    noResults: (q: string) => string;
+    back: string;
+    load: string;
+    loadShort: string;
+    loadTitle: string;
+    append: string;
+    appendTitle: string;
+    parts: string;
+    wiring: string;
+    noWiring: string;
+    how: string;
+    program: string;
+    simulate: string;
+    simulateSteps: string;
+    simControl: Record<SimControl, string>;
+    challenge: string;
+    noUart: (board: string) => string;
+    outOfPins: (board: string) => string;
+    loaded: (title: string) => string;
+    appended: (title: string) => string;
   };
   toolbox: {
     lifecycle: string;
@@ -472,6 +502,45 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       ok: 'Đồng ý',
       cancel: 'Hủy',
     },
+    docs: {
+      tab: 'Tài liệu',
+      toggleTitle: 'Ẩn / Hiện tài liệu bài học',
+      search: 'Tìm bài: siêu âm, servo…',
+      searchAria: 'Tìm bài học',
+      clearSearch: 'Xóa tìm kiếm',
+      intro: 'Nhấn "Lắp" để linh kiện, dây nối và khối lệnh hiện ngay trên sandbox. Nhấn tên bài để đọc hướng dẫn.',
+      noResults: (q) => `Không có bài nào khớp “${q}”`,
+      back: 'Tất cả bài học',
+      load: 'Đưa lên sandbox',
+      loadShort: 'Lắp',
+      loadTitle: 'Đưa linh kiện, dây nối và khối lệnh lên sandbox',
+      append: 'Thêm vào bài',
+      appendTitle: 'Giữ nguyên bài đang làm và thêm linh kiện này vào',
+      parts: 'Chuẩn bị',
+      wiring: 'Nối dây',
+      noWiring: 'Không cần nối dây, bài này chỉ dùng những gì có sẵn trên mạch.',
+      how: 'Cách hoạt động',
+      program: 'Chương trình mẫu',
+      simulate: 'Chạy thử',
+      simulateSteps: 'Đưa bài lên sandbox rồi nhấn "Mô phỏng mạch".',
+      simControl: {
+        temperature: 'Mở "Giá trị CB" và kéo thanh Nhiệt độ.',
+        distance: 'Mở "Giá trị CB" và kéo thanh Khoảng cách.',
+        light: 'Mở "Giá trị CB" và kéo thanh Ánh sáng.',
+        soil: 'Mở "Giá trị CB" và kéo thanh Đất / Nước.',
+        analog: 'Mở "Giá trị CB" và kéo thanh Khí / Âm thanh / Lực.',
+        motion: 'Mở "Giá trị CB" và đánh dấu ô Chuyển động.',
+        flame: 'Mở "Giá trị CB" và đánh dấu ô Lửa/IR.',
+        button: 'Mở "Giá trị CB" và đánh dấu ô Nút/Chạm.',
+        knob: 'Mở "Giá trị CB" và kéo thanh Núm xoay / Joystick.',
+      },
+      challenge: 'Thử thách',
+      noUart: (board) =>
+        `${board} không có cổng serial phụ cho module này. Bạn vẫn xem và mô phỏng được, nhưng để chạy thật hãy chọn ESP32.`,
+      outOfPins: (board) => `${board} không đủ chân trống nên có chân bị dùng chung. Hãy đổi chân trên khối lệnh.`,
+      loaded: (title) => `Đã đưa "${title}" lên sandbox. Hoàn tác (Ctrl+Z) để lấy lại bài cũ.`,
+      appended: (title) => `Đã thêm "${title}" vào bài đang làm.`,
+    },
     toolbox: {
       lifecycle: 'Khởi động',
       kit1EnvGas: '1. Môi trường & Khí',
@@ -786,6 +855,45 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       loadError: 'This project contains invalid blocks and could not be opened. Your current work is unchanged.',
       ok: 'OK',
       cancel: 'Cancel',
+    },
+    docs: {
+      tab: 'Lessons',
+      toggleTitle: 'Show / Hide lessons',
+      search: 'Find a lesson: distance, servo…',
+      searchAria: 'Search lessons',
+      clearSearch: 'Clear search',
+      intro: 'Press "Build" to put the parts, wires and blocks on the sandbox. Press a title to read the lesson.',
+      noResults: (q) => `No lessons match “${q}”`,
+      back: 'All lessons',
+      load: 'Put on sandbox',
+      loadShort: 'Build',
+      loadTitle: 'Put the parts, wires and blocks on the sandbox',
+      append: 'Add to project',
+      appendTitle: 'Keep your current project and add this part to it',
+      parts: 'What you need',
+      wiring: 'Wiring',
+      noWiring: 'No wiring needed: this lesson only uses what is on the board.',
+      how: 'How it works',
+      program: 'Sample program',
+      simulate: 'Try it',
+      simulateSteps: 'Put the lesson on the sandbox, then press "Simulate".',
+      simControl: {
+        temperature: 'Open "Sensors" and drag Temp.',
+        distance: 'Open "Sensors" and drag Distance.',
+        light: 'Open "Sensors" and drag Light.',
+        soil: 'Open "Sensors" and drag Soil / Water.',
+        analog: 'Open "Sensors" and drag Gas / Sound / Force.',
+        motion: 'Open "Sensors" and tick Motion.',
+        flame: 'Open "Sensors" and tick Flame/IR.',
+        button: 'Open "Sensors" and tick Button/Touch.',
+        knob: 'Open "Sensors" and drag Knob / Joystick.',
+      },
+      challenge: 'Challenge',
+      noUart: (board) =>
+        `${board} has no spare serial port for this module. You can still view and simulate it, but use an ESP32 for real hardware.`,
+      outOfPins: (board) => `${board} has too few free pins, so some are shared. Change the pins on the blocks.`,
+      loaded: (title) => `"${title}" is on the sandbox. Undo (Ctrl+Z) to get your old project back.`,
+      appended: (title) => `Added "${title}" to your project.`,
     },
     toolbox: {
       lifecycle: 'Lifecycle',

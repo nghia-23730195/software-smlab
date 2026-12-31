@@ -11,6 +11,10 @@ Nền tảng Web lập trình kéo-thả trực quan (Blockly), mô phỏng mạ
   - Khối đang chạy phát sáng khi mô phỏng; khối chưa gắn vào chương trình được làm mờ và báo "sẽ không chạy".
   - Hoàn tác / làm lại, xếp gọn, thu phóng vừa khung; mở bài mẫu hay xóa hết đều hoàn tác được.
   - Hàm và "thay đổi biến" chạy trên cả MicroPython, Arduino C++ và trình mô phỏng.
+- **Tài liệu bài học ngay trong ứng dụng:**
+  - 112 bài theo từng linh kiện và các dự án hoàn chỉnh (đèn thông minh, vườn thông minh, thùng rác thông minh…), song ngữ, tìm không cần gõ dấu.
+  - Nhấn **Lắp** là linh kiện, dây nối và khối lệnh hiện ngay trên sandbox; **Thêm vào bài** giữ nguyên bài đang làm và tự chọn chân còn trống.
+  - Bảng nối dây và chương trình mẫu tự đổi theo bo mạch đang chọn.
 - **13 dòng vi điều khiển:**
   - **Espressif (MicroPython):** `ESP32 DevKit V1`, `ESP32-S3`, `ESP32-C3`, `ESP32-S2`, `ESP32-C6`, `ESP8266`
   - **Arduino (C++ `.ino`):** `Arduino Uno R3`, `Arduino Nano`, `Arduino Mega 2560`, `Arduino Uno R4 WiFi`
@@ -61,6 +65,7 @@ src/
 │   ├── palette.ts          # Icon danh mục, khay khối, khoảng cách hút khối
 │   ├── theme.ts            # Bảng màu khối lệnh & danh mục
 │   └── toolbox.ts          # Cây danh mục khối lệnh tách riêng theo nhóm
+├── docs/                   # Bài học: nội dung, chương trình mẫu, tự chọn chân trống theo bo mạch
 ├── components/             # Giao diện React (HeaderBar, WokwiWorkbench, WiringPanel, CodePanel, SerialMonitor, Modals)
 ├── i18n/                   # Từ điển song ngữ Tiếng Việt & Tiếng Anh
 ├── projects/               # Lưu/mở file dự án (.json) & 7 bài mẫu STEM
@@ -77,4 +82,5 @@ src/
    - Khai báo khối trong `src/blockly/blocks/sensorsExtra.ts` (hoặc tạo file module riêng).
    - Thêm hàm sinh code MicroPython tại `src/blockly/generators/sensorsExtra.ts` và Arduino C++ tại `src/blockly/generators/arduinoSensorsExtra.ts`.
    - Đưa khối vào danh mục tương ứng tại `src/blockly/toolbox.ts` và khai báo sơ đồ chân tại `src/wiring/extractConnections.ts`.
+   - Viết một bài cho linh kiện mới trong `src/docs/` (test sẽ báo nếu thiếu).
    - Chạy `npm test && npm run build` trước khi tạo Pull Request.

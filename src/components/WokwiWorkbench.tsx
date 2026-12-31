@@ -14,7 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BoardConfig } from '../boards';
 import type { Language } from '../i18n';
-import { extractWiringConnections } from '../wiring/extractConnections';
+import { extractWiringConnections, formatMcuPin } from '../wiring/extractConnections';
 import {
   BlocklyCircuitSimulator,
   type OledDrawOp,
@@ -22,6 +22,7 @@ import {
 } from '../wokwi/blockSimulator';
 import {
   buildAutoLayoutParts,
+  partSize,
   getWokwiBoardTag,
   resolveMcuElementPin,
   resolveModuleElementPin,
@@ -35,6 +36,8 @@ interface WokwiWorkbenchProps {
   language: Language;
   board: BoardConfig;
   workspaceState: Record<string, unknown>;
+  /** Changes whenever another program is opened: stops the simulation and shows the whole circuit. */
+  programKey: number;
   onSerialOutput: (text: string) => void;
   onBlockStart?: (blockId: string | null) => void;
 }
@@ -93,6 +96,13 @@ interface WokwiDomElement extends HTMLElement {
   pins?: string;
   imageData?: ImageData;
   redraw?: () => void;
+  hasSignal?: boolean;
+  ledRed?: number;
+  ledGreen?: number;
+  ledBlue?: number;
+  pixels?: number;
+  setPixel?: (pixel: number, color: { r: number; g: number; b: number }) => void;
+  reset?: () => void;
 }
 
 interface ElementHostProps {
@@ -102,20 +112,27 @@ interface ElementHostProps {
   isCustomBreakout?: boolean;
   breakoutTitle?: string;
   breakoutPins?: string[];
+  activePins?: string[];
   onElementReady: (partId: string, el: WokwiDomElement | null, pins: ElementPin[]) => void;
   onButtonStateChange?: (pressed: boolean) => void;
   onPotChange?: (val: number) => void;
 }
 
+// Traffic light inputs are named R, Y, G
+const BREAKOUT_LED: Record<string, string> = { R: '#EF4444', Y: '#FACC15', G: '#22C55E' };
+
 function CustomBreakoutPcb({
   partId,
   title,
   pins,
+  activePins,
   onReady,
 }: {
   partId: string;
   title: string;
   pins: string[];
+  /** Pins that the running program currently drives. */
+  activePins?: string[];
   onReady: (partId: string, el: null, pinInfo: ElementPin[]) => void;
 }) {
   const width = Math.max(116, pins.length * 22 + 24);
@@ -165,6 +182,9 @@ function CustomBreakoutPcb({
           >
             {p.name.replace(/\s*\(.*?\)/g, '').slice(0, 4)}
           </text>
+          {activePins?.includes(p.name) && (
+            <circle cx={p.x} cy={p.y - 24} r="4.5" fill={BREAKOUT_LED[p.name[0]] ?? '#4ADE80'} />
+          )}
           <rect x={p.x - 3.2} y={p.y - 3.2} width="6.4" height="6.4" rx="1" fill="#EAB308" stroke="#FEF08A" strokeWidth="0.7" />
         </g>
       ))}
@@ -179,6 +199,7 @@ function WokwiElementHost({
   isCustomBreakout,
   breakoutTitle,
   breakoutPins,
+  activePins,
   onElementReady,
   onButtonStateChange,
   onPotChange,
@@ -257,6 +278,7 @@ function WokwiElementHost({
         partId={partId}
         title={breakoutTitle ?? 'Sensor'}
         pins={breakoutPins ?? ['VCC', 'GND', 'SIG']}
+        activePins={activePins}
         onReady={onElementReady}
       />
     );
@@ -269,6 +291,7 @@ export function WokwiWorkbench({
   language,
   board,
   workspaceState,
+  programKey,
   onSerialOutput,
   onBlockStart,
 }: WokwiWorkbenchProps) {
@@ -296,6 +319,8 @@ export function WokwiWorkbench({
 
   const [simRunning, setSimRunning] = useState<boolean>(false);
   const [simElapsed, setSimElapsed] = useState<number>(0);
+  /** Module pins with a signal while simulating, by part id. */
+  const [activePins, setActivePins] = useState<Record<string, string[]>>({});
 
   const [sensorEnv, setSensorEnv] = useState<SimulatedSensorEnvironment>({
     temperature: 27.5,
@@ -317,6 +342,8 @@ export function WokwiWorkbench({
   const partPositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const simulatorRef = useRef<BlocklyCircuitSimulator | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const autoPartsRef = useRef<WokwiPartInstance[]>([]);
+  autoPartsRef.current = autoParts;
 
   const dragStateRef = useRef<{
     kind: 'part' | 'pan';
@@ -551,8 +578,8 @@ export function WokwiWorkbench({
   const fitToContainer = useCallback(() => {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
-    const maxPartX = allParts.reduce((m, p) => Math.max(m, p.x + 170), mcuPos.x + 180);
-    const maxPartY = allParts.reduce((m, p) => Math.max(m, p.y + 150), mcuPos.y + 235);
+    const maxPartX = allParts.reduce((m, p) => Math.max(m, p.x + partSize(p.tag).width + 5), mcuPos.x + 180);
+    const maxPartY = allParts.reduce((m, p) => Math.max(m, p.y + partSize(p.tag).height + 12), mcuPos.y + 235);
     const fitX = (rect.width - 24) / Math.max(300, maxPartX);
     const fitY = (rect.height - 24) / Math.max(240, maxPartY);
     const nextZoom = Math.max(0.55, Math.min(1.05, Number(Math.min(fitX, fitY).toFixed(2))));
@@ -617,23 +644,77 @@ export function WokwiWorkbench({
     });
   }, []);
 
+  // Show a pin's signal on every part wired to it
+  const drivePin = (pin: string, dutyPercent: number) => {
+    const on = dutyPercent > 0;
+    const pinLabel = formatMcuPin(pin, board);
+    for (const part of autoPartsRef.current) {
+      const signals = part.sourceModule?.wires.filter((w) => w.role === 'signal') ?? [];
+      const index = signals.findIndex((w) => w.mcuPin === pinLabel);
+      if (index < 0) continue;
+      const el = domRefs.current.get(part.id);
+      if (part.tag === 'wokwi-led' && el) {
+        el.value = on;
+        el.brightness = Math.max(0.15, dutyPercent / 100);
+      } else if (part.tag === 'wokwi-rgb-led' && el) {
+        el[(['ledRed', 'ledGreen', 'ledBlue'] as const)[index]] = dutyPercent / 100;
+      } else if (part.tag === 'wokwi-buzzer' && el) {
+        el.hasSignal = on;
+      }
+      const name = signals[index].modulePin;
+      setActivePins((prev) => {
+        const pins = prev[part.id] ?? [];
+        if (pins.includes(name) === on) return prev;
+        return { ...prev, [part.id]: on ? [...pins, name] : pins.filter((p) => p !== name) };
+      });
+    }
+  };
+
+  const stopSimulation = () => {
+    simulatorRef.current?.stop();
+    setSimRunning(false);
+    setActivePins({});
+    domRefs.current.forEach((el, id) => {
+      const tag = el.tagName.toLowerCase();
+      if (id === '__mcu__') {
+        el.ledPower = false;
+        el.led1 = false;
+        el.led13 = false;
+      } else if (tag === 'wokwi-led') el.value = false;
+      else if (tag === 'wokwi-buzzer') el.hasSignal = false;
+      else if (tag === 'wokwi-led-ring') el.reset?.();
+      else if (tag === 'wokwi-rgb-led') {
+        el.ledRed = 0;
+        el.ledGreen = 0;
+        el.ledBlue = 0;
+      }
+    });
+  };
+
+  // Another program was opened: the running one no longer matches what is on screen
+  const shownProgramRef = useRef(programKey);
+  const fitPendingRef = useRef(false);
+  useEffect(() => {
+    if (shownProgramRef.current !== programKey) {
+      shownProgramRef.current = programKey;
+      fitPendingRef.current = true;
+      stopSimulation();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [programKey]);
+  useEffect(() => {
+    if (!fitPendingRef.current) return;
+    fitPendingRef.current = false;
+    fitToContainer();
+  }, [autoParts, fitToContainer]);
+
   // Toggle Live Browser Simulation
   const handleToggleSimulation = () => {
     const sim = simulatorRef.current;
     if (!sim) return;
 
     if (simRunning) {
-      sim.stop();
-      setSimRunning(false);
-      const mcuEl = domRefs.current.get('__mcu__');
-      if (mcuEl) {
-        mcuEl.ledPower = false;
-        mcuEl.led1 = false;
-        mcuEl.led13 = false;
-      }
-      domRefs.current.forEach((el) => {
-        if (el.tagName.toLowerCase() === 'wokwi-led') el.value = false;
-      });
+      stopSimulation();
       return;
     }
 
@@ -669,11 +750,12 @@ export function WokwiWorkbench({
               m.led13 = dutyPercent > 0;
             }
           }
-          const ledEl = domRefs.current.get(`gpio_out_${pin}`);
-          if (ledEl) {
-            ledEl.value = dutyPercent > 0;
-            ledEl.brightness = Math.max(0.15, dutyPercent / 100);
-          }
+          drivePin(pin, dutyPercent);
+        },
+        onPixels: (pin, index, color) => {
+          const ring = domRefs.current.get(`sk6812_${pin}`);
+          if (index !== null) ring?.setPixel?.(index, color);
+          else for (let i = 0; i < (ring?.pixels ?? 0); i += 1) ring?.setPixel?.(i, color);
         },
         onServoAngle: (pin, angle) => {
           const servoEl = domRefs.current.get(`servo_${pin}`);
@@ -693,7 +775,8 @@ export function WokwiWorkbench({
             const match2004 = tag === 'wokwi-lcd2004' && (target === 'any' || target === '2004');
             if (match1602 || match2004) {
               el.backlight = backlight;
-              el.text = lines.join('\n');
+              // Every line is padded to the full width; a line break would take up a character cell
+              el.text = lines.join('');
             }
           });
         },
@@ -955,7 +1038,39 @@ export function WokwiWorkbench({
             />
           </label>
 
-          <div className="flex items-center gap-3 pt-2">
+          <label className="flex flex-col gap-0.5">
+            <span className="flex justify-between text-[#D1D5DB]">
+              <span>{isEn ? 'Gas / Sound / Force' : 'Khí / Âm thanh / Lực'}</span>
+              <strong className="font-mono text-[#5EEAD4]">{sensorEnv.gasPercent}%</strong>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={sensorEnv.gasPercent}
+              onChange={(e) => setSensorEnv((s) => ({ ...s, gasPercent: Number(e.target.value) }))}
+              className="accent-[#14B8A6]"
+            />
+          </label>
+
+          <label className="flex flex-col gap-0.5">
+            <span className="flex justify-between text-[#D1D5DB]">
+              <span>{isEn ? 'Knob / Joystick' : 'Núm xoay / Joystick'}</span>
+              <strong className="font-mono text-[#5EEAD4]">
+                {Math.round((sensorEnv.potentiometerRaw * 100) / 1023)}%
+              </strong>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="1023"
+              value={sensorEnv.potentiometerRaw}
+              onChange={(e) => setSensorEnv((s) => ({ ...s, potentiometerRaw: Number(e.target.value) }))}
+              className="accent-[#14B8A6]"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2">
             <label className="flex cursor-pointer items-center gap-1.5 text-[#D1D5DB]">
               <input
                 type="checkbox"
@@ -963,7 +1078,7 @@ export function WokwiWorkbench({
                 onChange={(e) => setSensorEnv((s) => ({ ...s, motionDetected: e.target.checked }))}
                 className="accent-[#14B8A6]"
               />
-              <span>PIR</span>
+              <span>{isEn ? 'Motion' : 'Chuyển động'}</span>
             </label>
             <label className="flex cursor-pointer items-center gap-1.5 text-[#D1D5DB]">
               <input
@@ -973,6 +1088,15 @@ export function WokwiWorkbench({
                 className="accent-[#14B8A6]"
               />
               <span>{isEn ? 'Flame/IR' : 'Lửa/IR'}</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[#D1D5DB]">
+              <input
+                type="checkbox"
+                checked={sensorEnv.buttonPressed}
+                onChange={(e) => setSensorEnv((s) => ({ ...s, buttonPressed: e.target.checked }))}
+                className="accent-[#14B8A6]"
+              />
+              <span>{isEn ? 'Button/Touch' : 'Nút/Chạm'}</span>
             </label>
           </div>
         </div>
@@ -1037,7 +1161,12 @@ export function WokwiWorkbench({
                 className="group absolute z-10 cursor-move"
               >
                 <div className="mb-[3px] flex h-4 items-center justify-between gap-2 leading-4 font-mono text-[10px] text-[#CBD5E1]">
-                  <span className="truncate max-w-[150px]">{part.label}</span>
+                  <span className="truncate max-w-[150px]">
+                    {part.tag === 'wokwi-ks2e-m-dc5' && activePins[part.id]?.length > 0 && (
+                      <span className="mr-1 text-[#4ADE80]">●</span>
+                    )}
+                    {part.label}
+                  </span>
                   {part.id.startsWith('user-') && (
                     <button
                       type="button"
@@ -1061,6 +1190,7 @@ export function WokwiWorkbench({
                   isCustomBreakout={part.isCustomBreakout}
                   breakoutTitle={part.label}
                   breakoutPins={part.breakoutPins}
+                  activePins={activePins[part.id]}
                   onElementReady={handleElementReady}
                   onButtonStateChange={(pressed) =>
                     setSensorEnv((s) => ({ ...s, buttonPressed: pressed }))

@@ -11,6 +11,7 @@ import {
   Plug,
   Save,
   Square,
+  LibraryBig,
   Terminal,
   Unplug,
   Upload,
@@ -38,9 +39,11 @@ interface HeaderBarProps {
   webSerialSupported: boolean;
   showCodePanel: boolean;
   showWiringPanel: boolean;
+  showDocsPanel: boolean;
   showSerialMonitor: boolean;
   onToggleCodePanel: () => void;
   onToggleWiringPanel: () => void;
+  onToggleDocsPanel: () => void;
   onToggleSerialMonitor: () => void;
   onConnectToggle: () => void;
   onOpenWirelessOta: () => void;
@@ -84,9 +87,11 @@ export function HeaderBar({
   webSerialSupported,
   showCodePanel,
   showWiringPanel,
+  showDocsPanel,
   showSerialMonitor,
   onToggleCodePanel,
   onToggleWiringPanel,
+  onToggleDocsPanel,
   onToggleSerialMonitor,
   onConnectToggle,
   onOpenWirelessOta,
@@ -99,7 +104,7 @@ export function HeaderBar({
   onSaveProject,
   onLoadProjectClick,
 }: HeaderBarProps) {
-  const t = getTranslations(language).header;
+  const { header: t, docs } = getTranslations(language);
   const isConnected = connectionStatus === 'connected' || connectionStatus === 'busy';
   const isUsbActive = isConnected && connectionMode === 'usb';
   const isWifiActive = isConnected && connectionMode === 'wifi';
@@ -107,7 +112,7 @@ export function HeaderBar({
   const supportsMicroPythonOta = board.codeTarget === 'micropython' && board.supportsWifi;
 
   return (
-    <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[#E2E5E0] bg-white px-3 py-1.5 xl:h-12 xl:flex-nowrap xl:py-0">
+    <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[#E2E5E0] bg-white px-3 py-1.5 min-[92.5rem]:h-12 min-[92.5rem]:flex-nowrap min-[92.5rem]:py-0">
       {/* Left: Identity + File Controls */}
       <div className="order-1 flex shrink-0 items-center gap-1.5">
         <div className="flex shrink-0 items-center gap-1.5 pr-0.5">
@@ -124,7 +129,7 @@ export function HeaderBar({
           value={projectName}
           onChange={(e) => onProjectNameChange(e.target.value)}
           aria-label={t.projectNameAria}
-          className="w-24 rounded border border-transparent bg-transparent px-1.5 py-1 text-[13px] font-medium text-[#141615] transition hover:border-[#E2E5E0] hover:bg-[#FAFBF9] focus:border-[#0F766E] focus:bg-white focus:outline-none sm:w-32 2xl:w-40"
+          className="w-24 rounded border border-transparent bg-transparent px-1.5 py-1 text-[13px] font-medium text-[#141615] transition hover:border-[#E2E5E0] hover:bg-[#FAFBF9] focus:border-[#0F766E] focus:bg-white focus:outline-none sm:w-32 min-[115rem]:w-40"
           placeholder={t.projectNamePlaceholder}
         />
 
@@ -147,7 +152,7 @@ export function HeaderBar({
             title={t.saveTitle}
           >
             <Save className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden 2xl:inline">{t.save}</span>
+            <span className="hidden min-[115rem]:inline">{t.save}</span>
           </button>
           <button
             type="button"
@@ -156,13 +161,13 @@ export function HeaderBar({
             title={t.openTitle}
           >
             <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden 2xl:inline">{t.open}</span>
+            <span className="hidden min-[115rem]:inline">{t.open}</span>
           </button>
         </div>
       </div>
 
-      {/* Center (Row 2 on <1280px, Center on >=1280px): Target Hardware & Execution */}
-      <div className="no-scrollbar order-3 flex w-full items-center gap-1.5 overflow-x-auto border-t border-[#EEF0EC] pt-1.5 xl:order-2 xl:w-auto xl:overflow-visible xl:border-t-0 xl:pt-0">
+      {/* Center (Row 2 on <1480px, Center on >=1480px): Target Hardware & Execution */}
+      <div className="no-scrollbar order-3 flex w-full items-center gap-1.5 overflow-x-auto border-t border-[#EEF0EC] pt-1.5 min-[92.5rem]:order-2 min-[92.5rem]:w-auto min-[92.5rem]:overflow-visible min-[92.5rem]:border-t-0 min-[92.5rem]:pt-0">
         <select
           value={board.id}
           onChange={(e) => onBoardChange(e.target.value as BoardId)}
@@ -271,7 +276,7 @@ export function HeaderBar({
               className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#E2E5E0] bg-white px-2 text-xs font-medium whitespace-nowrap text-[#B91C1C] transition hover:border-[#FECACA] hover:bg-[#FEF2F2] disabled:cursor-not-allowed disabled:opacity-35"
             >
               <Square className="h-3 w-3 shrink-0 fill-current" />
-              <span className="hidden 2xl:inline">{t.stop}</span>
+              <span className="hidden min-[115rem]:inline">{t.stop}</span>
             </button>
           </div>
         )}
@@ -283,12 +288,12 @@ export function HeaderBar({
           className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[#4A4F4C] transition hover:bg-[#F1F3EF] hover:text-[#141615]"
         >
           <Zap className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline xl:hidden 2xl:inline">{t.firmware}</span>
+          <span className="hidden sm:inline min-[92.5rem]:hidden min-[115rem]:inline">{t.firmware}</span>
         </button>
       </div>
 
       {/* Right: View Mode (Blocks / Split / Wokwi), Language & Panels */}
-      <div className="order-2 ml-auto flex shrink-0 items-center gap-1 xl:order-3 xl:ml-0">
+      <div className="order-2 ml-auto flex shrink-0 items-center gap-1 min-[92.5rem]:order-3 min-[92.5rem]:ml-0">
         <div
           className="flex h-7 shrink-0 items-center rounded-md border border-[#E2E5E0] bg-[#FAFBF9] p-0.5 text-[11px] font-medium"
           title={
@@ -300,6 +305,9 @@ export function HeaderBar({
           <button
             type="button"
             onClick={() => onViewModeChange('blocks')}
+            aria-pressed={viewMode === 'blocks'}
+            aria-label={language === 'en' ? 'Blocks' : 'Khối'}
+            title={language === 'en' ? 'Blocks only' : 'Chỉ khối lệnh'}
             className={`flex items-center gap-1 rounded px-1.5 py-0.5 whitespace-nowrap transition ${
               viewMode === 'blocks'
                 ? 'bg-white font-semibold text-[#141615] ring-1 ring-[#D8DCD6]'
@@ -307,13 +315,16 @@ export function HeaderBar({
             }`}
           >
             <Blocks className="h-3 w-3 shrink-0" />
-            <span className="hidden md:inline xl:hidden 2xl:inline">
+            <span className="hidden md:inline min-[92.5rem]:hidden min-[115rem]:inline">
               {language === 'en' ? 'Blocks' : 'Khối'}
             </span>
           </button>
           <button
             type="button"
             onClick={() => onViewModeChange('split')}
+            aria-pressed={viewMode === 'split'}
+            aria-label={language === 'en' ? 'Split' : 'Đôi'}
+            title={language === 'en' ? 'Blocks and circuit side by side' : 'Khối lệnh và bàn mạch song song'}
             className={`flex items-center gap-1 rounded px-1.5 py-0.5 whitespace-nowrap transition ${
               viewMode === 'split'
                 ? 'bg-white font-semibold text-[#0F766E] ring-1 ring-[#D8DCD6]'
@@ -321,13 +332,15 @@ export function HeaderBar({
             }`}
           >
             <Columns2 className="h-3 w-3 shrink-0" />
-            <span className="hidden md:inline xl:hidden 2xl:inline">
+            <span className="hidden md:inline min-[92.5rem]:hidden min-[115rem]:inline">
               {language === 'en' ? 'Split' : 'Đôi'}
             </span>
           </button>
           <button
             type="button"
             onClick={() => onViewModeChange('wokwi')}
+            aria-pressed={viewMode === 'wokwi'}
+            title={language === 'en' ? 'Circuit only' : 'Chỉ bàn mạch Wokwi'}
             className={`flex items-center gap-1 rounded px-1.5 py-0.5 whitespace-nowrap transition ${
               viewMode === 'wokwi'
                 ? 'bg-[#1E2024] font-semibold text-white'
@@ -369,6 +382,21 @@ export function HeaderBar({
 
         <button
           type="button"
+          onClick={onToggleDocsPanel}
+          className={`flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs font-medium whitespace-nowrap transition ${
+            showDocsPanel
+              ? 'bg-[#E6F4F1] font-semibold text-[#0F766E] ring-1 ring-[#99DCD2]'
+              : 'text-[#6B726E] hover:bg-[#F5F6F4] hover:text-[#141615]'
+          }`}
+          title={docs.toggleTitle}
+          aria-label={docs.toggleTitle}
+        >
+          <LibraryBig className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden min-[115rem]:inline">{docs.tab}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={onToggleWiringPanel}
           className={`flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs font-medium whitespace-nowrap transition ${
             showWiringPanel
@@ -378,7 +406,7 @@ export function HeaderBar({
           title={language === 'en' ? 'Show / Hide Circuit Wiring Diagram' : 'Ẩn / Hiện Sơ đồ đấu nối mạch'}
         >
           <Cable className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden 2xl:inline">{language === 'en' ? 'Wiring' : 'Sơ đồ'}</span>
+          <span className="hidden min-[115rem]:inline">{language === 'en' ? 'Wiring' : 'Sơ đồ'}</span>
         </button>
 
         <button
@@ -392,7 +420,7 @@ export function HeaderBar({
           title={t.pythonToggleTitle}
         >
           <Code2 className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden 2xl:inline">{board.codeTarget === 'arduino-cpp' ? 'C++' : 'Python'}</span>
+          <span className="hidden min-[115rem]:inline">{board.codeTarget === 'arduino-cpp' ? 'C++' : 'Python'}</span>
         </button>
 
         <button
@@ -406,7 +434,7 @@ export function HeaderBar({
           title={t.serialToggleTitle}
         >
           <Terminal className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden 2xl:inline">Serial</span>
+          <span className="hidden min-[115rem]:inline">Serial</span>
         </button>
       </div>
     </header>

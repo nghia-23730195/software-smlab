@@ -19,6 +19,8 @@ export interface BlocklyWorkspaceHandle {
   /** Replaces the current blocks (undoable). Throws, leaving them untouched, if the state is invalid. */
   loadWorkspaceState: (state: Record<string, unknown>) => void;
   clearWorkspace: () => void;
+  /** Give the editor the keyboard, so that shortcuts such as Ctrl+Z act on the blocks. */
+  focus: () => void;
   regenerateCode: () => void;
   /** Glow the block that is currently running, or none. */
   highlightBlock: (blockId: string | null) => void;
@@ -155,6 +157,9 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
         scrollToStart(ws);
       },
       clearWorkspace: clearBlocks,
+      focus: () => {
+        if (workspaceRef.current) Blockly.getFocusManager().focusTree(workspaceRef.current);
+      },
       regenerateCode: emitChange,
       highlightBlock: (blockId: string | null) => {
         runningBlockRef.current?.classList.remove(RUNNING_CLASS);

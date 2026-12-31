@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBoardById, setActiveBoard, type BoardId } from './boards';
 import { BlocklyWorkspace, type BlocklyWorkspaceHandle } from './components/BlocklyWorkspace';
 import { CodePanel } from './components/CodePanel';
+import { DocsPanel } from './components/DocsPanel';
 import { FirmwareModal } from './components/FirmwareModal';
 import { HeaderBar, type WorkspaceViewMode } from './components/HeaderBar';
 import { PaneResizer } from './components/PaneResizer';
@@ -12,6 +13,7 @@ import { StatusBar } from './components/StatusBar';
 import { WiringPanel } from './components/WiringPanel';
 import { WirelessOtaModal } from './components/WirelessOtaModal';
 import { WokwiWorkbench } from './components/WokwiWorkbench';
+import { appendToState, buildLesson, pick, toWorkspaceState, usedPins, type Lesson } from './docs';
 import { getActiveLanguage, getTranslations, setActiveLanguage, type Language } from './i18n';
 import { SAMPLE_PROJECTS, type SampleProject } from './projects/samples';
 import {
@@ -108,9 +110,12 @@ export function App() {
   const [pythonCode, setPythonCode] = useState<string>('');
   const [currentWorkspaceState, setCurrentWorkspaceState] =
     useState<Record<string, unknown>>(initialWorkspaceState);
-  const [rightPanelTab, setRightPanelTab] = useState<'code' | 'wiring' | null>(() =>
+  const [rightPanelTab, setRightPanelTab] = useState<'docs' | 'code' | 'wiring' | null>(() =>
     typeof window !== 'undefined' && window.innerWidth < 1100 ? null : 'code',
   );
+  const [lessonId, setLessonId] = useState<string | null>(null);
+  /** Counts opened programs, so the sandbox knows when the circuit was replaced. */
+  const [programKey, setProgramKey] = useState<number>(0);
   const [showSerialMonitor, setShowSerialMonitor] = useState<boolean>(true);
   const [paneSizes, setPaneSizes] = useState<SavedPaneSizes>(() => loadSavedPaneSizes());
   const centerSplitAreaRef = useRef<HTMLDivElement | null>(null);
@@ -442,6 +447,7 @@ export function App() {
       setTimeout(() => {
         try {
           workspaceRef.current?.loadWorkspaceState(project.workspaceState);
+          setProgramKey((n) => n + 1);
           showToast('success', t.toasts.opened(project.name));
         } catch {
           showToast('error', t.editor.loadError);
@@ -457,8 +463,31 @@ export function App() {
     const localizedTitle = sample.title[language];
     setProjectName(localizedTitle.replace(/^\d+\.\s*/, ''));
     workspaceRef.current?.loadWorkspaceState(state);
+    setProgramKey((n) => n + 1);
     setShowSamplesModal(false);
     showToast('success', t.toasts.sampleLoaded(localizedTitle));
+  };
+
+  const putLessonOnSandbox = (lesson: Lesson, mode: 'replace' | 'append') => {
+    const editor = workspaceRef.current;
+    if (!editor) return;
+    const title = pick(lesson.title, language);
+    const current = editor.getWorkspaceState();
+    const program = buildLesson(lesson, board, language, mode === 'append' ? usedPins(current, board) : []);
+    try {
+      editor.loadWorkspaceState(mode === 'append' ? appendToState(current, program) : toWorkspaceState(program));
+    } catch {
+      showToast('error', t.editor.loadError);
+      return;
+    }
+    if (mode === 'replace') setProjectName(title);
+    setProgramKey((n) => n + 1);
+    // The parts must be visible: open the sandbox, and on phones uncover it
+    if (viewMode === 'blocks') setViewMode('split');
+    if (viewport.width < 768) setRightPanelTab(null);
+    editor.focus();
+    if (program.outOfPins) showToast('info', t.docs.outOfPins(board.shortName));
+    else showToast('success', mode === 'append' ? t.docs.appended(title) : t.docs.loaded(title));
   };
 
   const lineCount = useMemo(() => (pythonCode ? pythonCode.split('\n').length : 0), [pythonCode]);
@@ -480,8 +509,10 @@ export function App() {
         webSerialSupported={webSerialSupported}
         showCodePanel={rightPanelTab === 'code'}
         showWiringPanel={rightPanelTab === 'wiring'}
+        showDocsPanel={rightPanelTab === 'docs'}
         showSerialMonitor={showSerialMonitor}
         onToggleCodePanel={() => setRightPanelTab((cur) => (cur === 'code' ? null : 'code'))}
+        onToggleDocsPanel={() => setRightPanelTab((cur) => (cur === 'docs' ? null : 'docs'))}
         onToggleWiringPanel={() => setRightPanelTab((cur) => (cur === 'wiring' ? null : 'wiring'))}
         onToggleSerialMonitor={() => setShowSerialMonitor((v) => !v)}
         onConnectToggle={handleConnectToggle}
@@ -577,6 +608,7 @@ export function App() {
                   language={language}
                   board={board}
                   workspaceState={currentWorkspaceState}
+                  programKey={programKey}
                   onBlockStart={handleBlockStart}
                   onSerialOutput={(chunk) => {
                     setShowSerialMonitor(true);
@@ -597,8 +629,8 @@ export function App() {
               className="hidden md:flex"
               title={
                 language === 'en'
-                  ? 'Drag to resize Code / Wiring panel (double-click to reset)'
-                  : 'Kéo để chỉnh độ rộng khung Code / Sơ đồ (nháy đúp để đặt lại)'
+                  ? 'Drag to resize the side panel (double-click to reset)'
+                  : 'Kéo để chỉnh độ rộng khung bên phải (nháy đúp để đặt lại)'
               }
               onDelta={(dx) => {
                 setPaneSizes((prev) => {
@@ -620,29 +652,40 @@ export function App() {
               style={{ '--right-panel-w': `${effectiveRightWidth}px` } as React.CSSProperties}
               className="absolute inset-y-0 right-0 z-30 flex w-[min(90vw,380px)] shrink-0 flex-col border-l border-[#E2E5E0] bg-white shadow-xl md:static md:z-auto md:w-[var(--right-panel-w)] md:border-l-0 md:shadow-none"
             >
-              {/* Precision 2-Tab Switcher + Close Button above Right Panel */}
+              {/* Precision 3-Tab Switcher + Close Button above Right Panel */}
               <div className="flex h-8 shrink-0 items-stretch border-b border-l border-[#E2E5E0] bg-[#F5F6F4] text-xs font-medium">
                 <button
                   type="button"
+                  onClick={() => setRightPanelTab('docs')}
+                  className={`flex-1 border-r border-[#E2E5E0] px-1.5 whitespace-nowrap transition ${
+                    rightPanelTab === 'docs'
+                      ? 'bg-white font-semibold text-[#0F766E]'
+                      : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
+                  }`}
+                >
+                  {t.docs.tab}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setRightPanelTab('code')}
-                  className={`flex-1 border-r border-[#E2E5E0] px-2 transition ${
+                  className={`flex-1 border-r border-[#E2E5E0] px-1.5 whitespace-nowrap transition ${
                     rightPanelTab === 'code'
                       ? 'bg-white font-semibold text-[#141615]'
                       : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
                   }`}
                 >
-                  {board.codeTarget === 'arduino-cpp' ? 'Code C++ (.ino)' : 'Code Python (.py)'}
+                  {board.codeTarget === 'arduino-cpp' ? 'Code C++' : 'Code Python'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRightPanelTab('wiring')}
-                  className={`flex-1 border-r border-[#E2E5E0] px-2 transition ${
+                  className={`flex-1 border-r border-[#E2E5E0] px-1.5 whitespace-nowrap transition ${
                     rightPanelTab === 'wiring'
                       ? 'bg-white font-semibold text-[#0F766E]'
                       : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
                   }`}
                 >
-                  {language === 'en' ? 'Wiring Diagram' : 'Sơ đồ nối dây'}
+                  {language === 'en' ? 'Wiring' : 'Sơ đồ dây'}
                 </button>
                 <button
                   type="button"
@@ -655,7 +698,16 @@ export function App() {
               </div>
 
               <div className="min-h-0 flex-1">
-                {rightPanelTab === 'code' ? (
+                {rightPanelTab === 'docs' ? (
+                  <DocsPanel
+                    language={language}
+                    board={board}
+                    lessonId={lessonId}
+                    onOpenLesson={setLessonId}
+                    onLoad={(lesson) => putLessonOnSandbox(lesson, 'replace')}
+                    onAppend={(lesson) => putLessonOnSandbox(lesson, 'append')}
+                  />
+                ) : rightPanelTab === 'code' ? (
                   <CodePanel language={language} code={pythonCode} board={board} />
                 ) : (
                   <WiringPanel

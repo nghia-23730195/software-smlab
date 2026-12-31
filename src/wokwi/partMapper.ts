@@ -191,6 +191,20 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   return { tag: 'custom-breakout', isCustomBreakout: true };
 }
 
+// Width and height (with the name above the part) of parts that do not fit in one layout slot
+const LARGE_PARTS: Record<string, [number, number]> = {
+  'wokwi-lcd1602': [302, 161],
+  'wokwi-lcd2004': [355, 205],
+  'wokwi-membrane-keypad': [266, 312],
+  'wokwi-stepper-motor': [220, 260],
+  'wokwi-neopixel-matrix': [198, 203],
+};
+
+export function partSize(tag: string): { width: number; height: number } {
+  const [width, height] = LARGE_PARTS[tag] ?? [165, 138];
+  return { width, height };
+}
+
 export function buildAutoLayoutParts(
   modules: ConnectedModule[],
   existingPositions?: Map<string, { x: number; y: number }>,
@@ -209,17 +223,33 @@ export function buildAutoLayoutParts(
     { x: 560, y: 185 },
   ];
 
-  return externalModules.map((mod, idx) => {
-    const mapped = mapModuleToWokwiTag(mod);
+  const placed: { x: number; y: number; width: number; height: number }[] = [];
+  for (const mod of externalModules) {
     const saved = existingPositions?.get(mod.id);
-    const slot = slots[idx % slots.length];
-    const rowShift = Math.floor(idx / slots.length) * 40;
+    if (saved) placed.push({ ...saved, ...partSize(mapModuleToWokwiTag(mod).tag) });
+  }
+  const findSpot = (tag: string) => {
+    const size = partSize(tag);
+    const isFree = (s: { x: number; y: number }) =>
+      placed.every(
+        (p) => s.x >= p.x + p.width || p.x >= s.x + size.width || s.y >= p.y + p.height || p.y >= s.y + size.height,
+      ) &&
+      // The slot under the board is only as wide as the board
+      (s.x >= 205 || size.width <= 165);
+    const spot = slots.find(isFree) ?? { x: 205, y: Math.max(...placed.map((p) => p.y + p.height)) + 20 };
+    placed.push({ ...spot, ...size });
+    return spot;
+  };
+
+  return externalModules.map((mod) => {
+    const mapped = mapModuleToWokwiTag(mod);
+    const spot = existingPositions?.get(mod.id) ?? findSpot(mapped.tag);
     return {
       id: mod.id,
       tag: mapped.tag,
       label: mod.title,
-      x: saved?.x ?? slot.x + rowShift,
-      y: saved?.y ?? slot.y + rowShift,
+      x: spot.x,
+      y: spot.y,
       attrs: mapped.attrs,
       sourceModule: mod,
       isCustomBreakout: mapped.isCustomBreakout,

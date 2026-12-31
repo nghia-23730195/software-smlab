@@ -18,6 +18,8 @@ export interface SimulationCallbacks {
   onOledUpdate: (ops: OledDrawOp[], inverted: boolean) => void;
   onLcdUpdate: (lines: string[], backlight: boolean, target?: '1602' | '2004' | 'any') => void;
   onSerialPrint: (line: string) => void;
+  /** Colour (0..1 per channel) of one addressable LED, or of the whole strip when index is null. */
+  onPixels?: (pin: string, index: number | null, color: { r: number; g: number; b: number }) => void;
   /** Called right before a statement block runs, and with null once the program ends. */
   onBlockStart?: (blockId: string | null) => void;
   getEnv: () => SimulatedSensorEnvironment;
@@ -48,6 +50,37 @@ function variableKey(field: unknown, fallback: string): string {
     return String((field as { id: string }).id);
   }
   return String(field ?? fallback);
+}
+
+// Plausible values for sensors that have no control in the sandbox, per block and measured quantity
+const FIXED_READINGS: Record<string, number | Record<string, number>> = {
+  esp32_adxl345_read: { X: 0.02, Y: -0.01, Z: 1 },
+  esp32_mpu6050_read: { AX: 0.02, AY: -0.01, AZ: 1 },
+  esp32_mpu9250_read: { AZ: 1 },
+  esp32_hmc5883l_read: { HEADING: 90 },
+  esp32_qmc5883_read: { HEADING: 90 },
+  esp32_ph_read: 7.1,
+  esp32_tds_read: { TDS: 320, EC: 0.64 },
+  esp32_water_flow_read: 2.4,
+  esp32_ccs811_read: { CO2: 620, TVOC: 35 },
+  esp32_dust_pm25_read: 12,
+  esp32_uv_read: 3.2,
+  esp32_max30100_read: { IR: 30500, RED: 28200 },
+  esp32_max30102_read: { IR: 98400, RED: 87100 },
+  esp32_gps_read: { LAT: 10.7769, LON: 106.7009 },
+  esp32_hx711_read: 84200,
+  esp32_tcs34725_read: { R: 180, G: 90, B: 60, C: 330 },
+  esp32_apds9960_prox: 40,
+  esp32_acs712_read: 0.42,
+  esp32_ina219_read: { VOLT: 5.02, CURR: 120, POW: 602 },
+  esp32_voltage_read: 7.4,
+};
+
+function fixedReading(node: BlockNode): number | undefined {
+  const reading = FIXED_READINGS[node.type ?? ''];
+  if (typeof reading !== 'object') return reading;
+  const quantity = ['METRIC', 'AXIS', 'UNIT', 'CH', 'CHANNEL'].map((k) => node.fields?.[k]).find((v) => v != null);
+  return reading[String(quantity)] ?? 0;
 }
 
 type Flow = 'break' | 'continue' | 'return' | void;
@@ -293,9 +326,8 @@ export class BlocklyCircuitSimulator {
           return 1.25;
         case 'esp32_tcs3200_read':
           return Math.round((env.lightPercent * 255) / 100);
-        case 'esp32_mpu9250_read':
-        case 'esp32_hmc5883l_read':
-          return 0;
+        case 'esp32_encoder_read':
+          return env.buttonPressed ? 1 : 0;
         case 'esp32_fingerprint_check':
           return env.buttonPressed ? 1 : -1;
         case 'esp32_fingerprint_detected':
@@ -340,7 +372,7 @@ export class BlocklyCircuitSimulator {
         case 'esp32_wifi_ip':
           return '192.168.1.108';
         default:
-          return env.temperature;
+          return fixedReading(node) ?? env.temperature;
       }
     };
 
@@ -416,10 +448,12 @@ export class BlocklyCircuitSimulator {
 
           case 'esp32_sk6812_set_pixel':
           case 'esp32_sk6812_fill': {
+            const index = cur.type === 'esp32_sk6812_fill' ? null : Number(await evalValue(getInputNode(cur, 'INDEX')));
             const r = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'R')))));
             const g = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'G')))));
             const b = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'B')))));
             cb.onPinOutput(f('PIN', '2'), r + g + b > 0 ? 100 : 0);
+            cb.onPixels?.(f('PIN', '2'), index, { r: r / 255, g: g / 255, b: b / 255 });
             break;
           }
 

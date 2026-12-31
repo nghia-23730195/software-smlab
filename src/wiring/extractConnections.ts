@@ -60,7 +60,7 @@ function collectBlocks(workspaceState: Record<string, unknown>): RawBlockNode[] 
   return result;
 }
 
-function formatMcuPin(pin: string, board: BoardConfig): string {
+export function formatMcuPin(pin: string, board: BoardConfig): string {
   if (pin === '3.3V' || pin === '5V' || pin === 'VCC' || pin === 'GND') return pin;
   if (board.group === 'arduino') {
     return /^A\d+$/i.test(pin) ? pin.toUpperCase() : `D${pin}`;
@@ -72,6 +72,11 @@ function formatMcuPin(pin: string, board: BoardConfig): string {
     return /^([ABC]\d+)$/i.test(pin) ? `P${pin.toUpperCase()}` : pin;
   }
   return /^\d+$/.test(pin) ? `GPIO ${pin}` : pin;
+}
+
+/** A0 is the only analog input of the ESP8266, although its value in the generated code is 0. */
+export function formatAdcPin(pin: string, board: BoardConfig): string {
+  return board.adcStyle === 'esp8266' ? 'A0' : formatMcuPin(pin, board);
 }
 
 export function extractWiringConnections(
@@ -143,6 +148,7 @@ export function extractWiringConnections(
   for (const b of blocks) {
     const type = b.type ?? '';
     const f = (name: string, fallback: string) => String(b.fields?.[name] ?? fallback);
+    const analogPin = (name: string) => (board.adcStyle === 'esp8266' ? 'A0' : f(name, defaultAdc));
 
     switch (type) {
       case 'esp32_builtin_led': {
@@ -250,7 +256,7 @@ export function extractWiringConnections(
       }
 
       case 'esp32_adc_read': {
-        const pin = f('PIN', defaultAdc);
+        const pin = analogPin('PIN');
         add3WireSensor(
           `adc_${pin}`,
           type,
@@ -264,7 +270,7 @@ export function extractWiringConnections(
       }
 
       case 'esp32_joystick_read': {
-        const pin = f('PIN', defaultAdc);
+        const pin = analogPin('PIN');
         add3WireSensor(
           `joy_${pin}`,
           type,
@@ -501,7 +507,7 @@ export function extractWiringConnections(
 
       case 'esp32_dust_pm25_read': {
         const ledPin = f('LED_PIN', defaultOut);
-        const adcPin = f('ADC_PIN', defaultAdc);
+        const adcPin = analogPin('ADC_PIN');
         const key = `pm25_${ledPin}_${adcPin}`;
         if (!map.has(key)) {
           map.set(key, {
@@ -554,13 +560,13 @@ export function extractWiringConnections(
         add3WireSensor(`ds18_${f('PIN', defaultOut)}`, type, 'DS18B20 1-Wire', 'DQ (Vàng)', f('PIN', defaultOut), vLogic, L('Cần điện trở kéo lên 4.7kΩ giữa chân DQ (dây vàng) và VCC (dây đỏ).', 'Requires a 4.7kΩ pull-up resistor between DQ (yellow) and VCC (red).'));
         break;
       case 'esp32_soil_moisture_read':
-        add3WireSensor(`soil_${f('PIN', defaultAdc)}`, type, L('Cảm biến Độ ẩm đất', 'Soil Moisture Sensor'), 'AO', f('PIN', defaultAdc), vLogic, L('Nối chân AO (Analog Output) vào chân ADC.', 'Connect AO (Analog Out) to the ADC pin.'));
+        add3WireSensor(`soil_${analogPin('PIN')}`, type, L('Cảm biến Độ ẩm đất', 'Soil Moisture Sensor'), 'AO', analogPin('PIN'), vLogic, L('Nối chân AO (Analog Output) vào chân ADC.', 'Connect AO (Analog Out) to the ADC pin.'));
         break;
       case 'esp32_water_level_read':
-        add3WireSensor(`water_${f('PIN', defaultAdc)}`, type, L('Cảm biến Mực nước / Mưa', 'Water / Rain Sensor'), 'AO / S', f('PIN', defaultAdc), vLogic, L('Tránh để nước dính vào phần linh kiện điện tử phía trên bảng mạch.', 'Keep the top electronic header dry above water.'));
+        add3WireSensor(`water_${analogPin('PIN')}`, type, L('Cảm biến Mực nước / Mưa', 'Water / Rain Sensor'), 'AO / S', analogPin('PIN'), vLogic, L('Tránh để nước dính vào phần linh kiện điện tử phía trên bảng mạch.', 'Keep the top electronic header dry above water.'));
         break;
       case 'esp32_ldr_read':
-        add3WireSensor(`ldr_${f('PIN', defaultAdc)}`, type, L('Quang trở LDR', 'LDR Light Sensor'), 'AO', f('PIN', defaultAdc), vLogic, L('Nối chân AO để đọc mức sáng liên tục 0–100%.', 'Use the AO pin for continuous 0–100% brightness readings.'));
+        add3WireSensor(`ldr_${analogPin('PIN')}`, type, L('Quang trở LDR', 'LDR Light Sensor'), 'AO', analogPin('PIN'), vLogic, L('Nối chân AO để đọc mức sáng liên tục 0–100%.', 'Use the AO pin for continuous 0–100% brightness readings.'));
         break;
       case 'esp32_pir_motion':
         add3WireSensor(`pir_${f('PIN', defaultIn)}`, type, 'PIR Motion (HC-SR501)', 'OUT', f('PIN', defaultIn), '5V', L('HC-SR501 cấp nguồn 5V, ngõ ra logic OUT vẫn là mức 3.3V an toàn cho ESP32.', 'HC-SR501 takes 5V VCC while outputting safe 3.3V logic on OUT.'));
@@ -575,52 +581,52 @@ export function extractWiringConnections(
         add3WireSensor(`vib_${f('PIN', defaultIn)}`, type, 'SW-420 Vibration / Tilt', 'DO', f('PIN', defaultIn), vLogic, L('Nối chân DO (Digital Out) của module rung SW-420.', 'Connect the DO (Digital Out) pin of SW-420.'));
         break;
       case 'esp32_gas_sensor_read':
-        add3WireSensor(`gas_${f('PIN', defaultAdc)}`, type, `${f('MODEL', 'MQ-2')} Gas Sensor`, 'AO', f('PIN', defaultAdc), '5V', L('Đầu đốt cảm biến MQ dùng nguồn 5V; trên mạch 3.3V nên dùng cầu phân áp cho chân AO nếu nồng độ kịch trần.', 'MQ heater uses 5V; use a voltage divider on AO for 3.3V MCUs if output exceeds 3.3V.'));
+        add3WireSensor(`gas_${analogPin('PIN')}`, type, `${f('MODEL', 'MQ-2')} Gas Sensor`, 'AO', analogPin('PIN'), '5V', L('Đầu đốt cảm biến MQ dùng nguồn 5V; trên mạch 3.3V nên dùng cầu phân áp cho chân AO nếu nồng độ kịch trần.', 'MQ heater uses 5V; use a voltage divider on AO for 3.3V MCUs if output exceeds 3.3V.'));
         break;
       case 'esp32_flame_detected':
         add3WireSensor(`flame_${f('PIN', defaultIn)}`, type, 'KY-026 Flame Sensor', 'DO', f('PIN', defaultIn), vLogic, L('Ngõ ra DO xuống mức THẤP (0) khi phát hiện tia hồng ngoại của lửa.', 'DO pulls LOW when flame IR radiation is detected.'));
         break;
       case 'esp32_sound_read':
-        add3WireSensor(`sound_${f('PIN', defaultAdc)}`, type, 'Mic / Sound Sensor', 'AO / OUT', f('PIN', defaultAdc), vLogic, L('Nối ngõ ra Analog của module micro vào chân ADC.', 'Connect microphone analog output to ADC pin.'));
+        add3WireSensor(`sound_${analogPin('PIN')}`, type, 'Mic / Sound Sensor', 'AO / OUT', analogPin('PIN'), vLogic, L('Nối ngõ ra Analog của module micro vào chân ADC.', 'Connect microphone analog output to ADC pin.'));
         break;
       case 'esp32_magnetic_detected':
         add3WireSensor(`mag_${f('PIN', defaultIn)}`, type, 'Hall / Reed Magnetic', 'DO / S', f('PIN', defaultIn), vLogic, L('Nếu dùng công tắc từ cửa 2 dây (Reed Switch), nối 1 dây vào chân GPIO và 1 dây vào GND.', 'For a 2-wire magnetic door reed switch, connect between GPIO and GND.'));
         break;
       case 'esp32_lm35_read':
-        add3WireSensor(`lm35_${f('PIN', defaultAdc)}`, type, f('MODEL', 'LM35'), 'VOUT', f('PIN', defaultAdc), vLogic, L('Nhìn mặt phẳng chữ của LM35/TMP36: chân trái VCC, chân giữa VOUT, chân phải GND.', 'Facing flat label side: Left = VCC, Middle = VOUT, Right = GND.'));
+        add3WireSensor(`lm35_${analogPin('PIN')}`, type, f('MODEL', 'LM35'), 'VOUT', analogPin('PIN'), vLogic, L('Nhìn mặt phẳng chữ của LM35/TMP36: chân trái VCC, chân giữa VOUT, chân phải GND.', 'Facing flat label side: Left = VCC, Middle = VOUT, Right = GND.'));
         break;
       case 'esp32_ntc_read':
-        add3WireSensor(`ntc_${f('PIN', defaultAdc)}`, type, 'NTC 10K Thermistor', 'AO', f('PIN', defaultAdc), vLogic, L('Module NTC 10K có sẵn trở phân áp 10K trên mạch.', '10K NTC module with onboard 10K divider resistor.'));
+        add3WireSensor(`ntc_${analogPin('PIN')}`, type, 'NTC 10K Thermistor', 'AO', analogPin('PIN'), vLogic, L('Module NTC 10K có sẵn trở phân áp 10K trên mạch.', '10K NTC module with onboard 10K divider resistor.'));
         break;
       case 'esp32_tds_read':
-        add3WireSensor(`tds_${f('PIN', defaultAdc)}`, type, 'TDS Water Meter', 'A (Analog)', f('PIN', defaultAdc), vLogic, L('Module TDS tương thích nguồn 3.3V–5V, ngõ ra tối đa 2.3V an toàn cho mọi chip.', 'TDS board works on 3.3V–5V with max 2.3V analog output.'));
+        add3WireSensor(`tds_${analogPin('PIN')}`, type, 'TDS Water Meter', 'A (Analog)', analogPin('PIN'), vLogic, L('Module TDS tương thích nguồn 3.3V–5V, ngõ ra tối đa 2.3V an toàn cho mọi chip.', 'TDS board works on 3.3V–5V with max 2.3V analog output.'));
         break;
       case 'esp32_ph_read':
-        add3WireSensor(`ph_${f('PIN', defaultAdc)}`, type, 'pH Sensor (PH-4502C)', 'PO', f('PIN', defaultAdc), '5V', L('Nối chân PO (pH Output) vào chân ADC; hiệu chuẩn điểm pH 7.0 ở 2.5V.', 'Connect PO (pH Out) to ADC; neutral pH 7.0 is calibrated around 2.5V.'));
+        add3WireSensor(`ph_${analogPin('PIN')}`, type, 'pH Sensor (PH-4502C)', 'PO', analogPin('PIN'), '5V', L('Nối chân PO (pH Output) vào chân ADC; hiệu chuẩn điểm pH 7.0 ở 2.5V.', 'Connect PO (pH Out) to ADC; neutral pH 7.0 is calibrated around 2.5V.'));
         break;
       case 'esp32_turbidity_read':
-        add3WireSensor(`turb_${f('PIN', defaultAdc)}`, type, 'Water Turbidity', 'AO', f('PIN', defaultAdc), '5V', L('Đặt cảm biến ở chế độ Analog (gạt công tắc sang A nếu có).', 'Set module switch to A (Analog) mode if present.'));
+        add3WireSensor(`turb_${analogPin('PIN')}`, type, 'Water Turbidity', 'AO', analogPin('PIN'), '5V', L('Đặt cảm biến ở chế độ Analog (gạt công tắc sang A nếu có).', 'Set module switch to A (Analog) mode if present.'));
         break;
       case 'esp32_water_flow_read':
         add3WireSensor(`flow_${f('PIN', defaultIn)}`, type, 'YF-S201 Water Flow', 'PULSE (Vàng)', f('PIN', defaultIn), '5V', L('Dây Đỏ 5V, Đen GND, Vàng xuất xung Hall theo tốc độ nước chảy.', 'Red = 5V, Black = GND, Yellow = Hall pulse output.'));
         break;
       case 'esp32_uv_read':
-        add3WireSensor(`uv_${f('PIN', defaultAdc)}`, type, 'GUVA-S12SD UV Sensor', 'SIG', f('PIN', defaultAdc), vLogic, L('Hướng mặt cảm biến trực tiếp ra ánh nắng để đo chỉ số UV.', 'Point sensor window toward sunlight to measure UV index.'));
+        add3WireSensor(`uv_${analogPin('PIN')}`, type, 'GUVA-S12SD UV Sensor', 'SIG', analogPin('PIN'), vLogic, L('Hướng mặt cảm biến trực tiếp ra ánh nắng để đo chỉ số UV.', 'Point sensor window toward sunlight to measure UV index.'));
         break;
       case 'esp32_sharp_ir_read':
-        add3WireSensor(`sharp_${f('PIN', defaultAdc)}`, type, 'Sharp GP2Y0A21 IR', 'VO', f('PIN', defaultAdc), '5V', L('Cấp nguồn 5V; điện áp trả về tối đa ~3.1V an toàn cho chân ADC.', 'Power with 5V; max output voltage is ~3.1V.'));
+        add3WireSensor(`sharp_${analogPin('PIN')}`, type, 'Sharp GP2Y0A21 IR', 'VO', analogPin('PIN'), '5V', L('Cấp nguồn 5V; điện áp trả về tối đa ~3.1V an toàn cho chân ADC.', 'Power with 5V; max output voltage is ~3.1V.'));
         break;
       case 'esp32_radar_motion':
         add3WireSensor(`radar_${f('PIN', defaultIn)}`, type, 'RCWL-0516 Radar', 'OUT', f('PIN', defaultIn), '5V', L('Chân VIN cấp 4–28V (dùng 5V); chân OUT xuất mức logic 3.3V khi có chuyển động.', 'Supply 5V to VIN; OUT pin outputs 3.3V logic on motion.'));
         break;
       case 'esp32_fsr_read':
-        add3WireSensor(`fsr_${f('PIN', defaultAdc)}`, type, 'FSR402 Force Sensor', 'AO', f('PIN', defaultAdc), vLogic, L('Nếu dùng lá FSR rời 2 chân, mắc cầu phân áp với điện trở 10kΩ xuống GND.', 'For a bare 2-pin FSR pad, use a 10kΩ pull-down resistor to GND.'));
+        add3WireSensor(`fsr_${analogPin('PIN')}`, type, 'FSR402 Force Sensor', 'AO', analogPin('PIN'), vLogic, L('Nếu dùng lá FSR rời 2 chân, mắc cầu phân áp với điện trở 10kΩ xuống GND.', 'For a bare 2-pin FSR pad, use a 10kΩ pull-down resistor to GND.'));
         break;
       case 'esp32_acs712_read':
-        add3WireSensor(`acs_${f('PIN', defaultAdc)}`, type, `ACS712 Current (${f('SENS', '185')}mV/A)`, 'OUT', f('PIN', defaultAdc), '5V', L('Mắc tải cần đo nối tiếp qua 2 cọc vít lớn của ACS712.', 'Connect the load in series through the two screw terminals on ACS712.'));
+        add3WireSensor(`acs_${analogPin('PIN')}`, type, `ACS712 Current (${f('SENS', '185')}mV/A)`, 'OUT', analogPin('PIN'), '5V', L('Mắc tải cần đo nối tiếp qua 2 cọc vít lớn của ACS712.', 'Connect the load in series through the two screw terminals on ACS712.'));
         break;
       case 'esp32_voltage_read':
-        add3WireSensor(`volt_${f('PIN', defaultAdc)}`, type, 'DC Voltage 0-25V', 'S (Signal)', f('PIN', defaultAdc), 'Passive', L('Chân - nối chung GND, chân S nối ADC; nguồn DC cần đo cấp vào cọc vít VCC & GND.', 'Connect - to MCU GND and S to ADC; apply measured DC voltage to screw terminals.'));
+        add3WireSensor(`volt_${analogPin('PIN')}`, type, 'DC Voltage 0-25V', 'S (Signal)', analogPin('PIN'), 'Passive', L('Chân - nối chung GND, chân S nối ADC; nguồn DC cần đo cấp vào cọc vít VCC & GND.', 'Connect - to MCU GND and S to ADC; apply measured DC voltage to screw terminals.'));
         break;
       case 'esp32_ir_recv_active':
       case 'esp32_ir_recv_code':
@@ -629,16 +635,16 @@ export function extractWiringConnections(
 
       // --- 42-in-1 STEM Sensor & Actuator Kit Additions ---
       case 'esp32_mq2_gas_read':
-        add3WireSensor(`mq2_${f('PIN', defaultAdc)}`, type, 'MQ-2 Analog Gas Sensor', 'AO / S', f('PIN', defaultAdc), '5V', L('Cảm biến phát hiện khói & khí gas LPG/Propane; cấp 5V cho bộ sấy.', 'Smoke & combustible gas sensor; supply 5V to VCC heater.'));
+        add3WireSensor(`mq2_${analogPin('PIN')}`, type, 'MQ-2 Analog Gas Sensor', 'AO / S', analogPin('PIN'), '5V', L('Cảm biến phát hiện khói & khí gas LPG/Propane; cấp 5V cho bộ sấy.', 'Smoke & combustible gas sensor; supply 5V to VCC heater.'));
         break;
       case 'esp32_mq3_alcohol_read':
-        add3WireSensor(`mq3_${f('PIN', defaultAdc)}`, type, 'MQ-3 Alcohol Sensor', 'AO / S', f('PIN', defaultAdc), '5V', L('Cảm biến nồng độ cồn Ethanol; cần làm nóng 20–30 giây sau khi cấp nguồn.', 'Alcohol vapor sensor; allow 20–30s warm-up after power-on.'));
+        add3WireSensor(`mq3_${analogPin('PIN')}`, type, 'MQ-3 Alcohol Sensor', 'AO / S', analogPin('PIN'), '5V', L('Cảm biến nồng độ cồn Ethanol; cần làm nóng 20–30 giây sau khi cấp nguồn.', 'Alcohol vapor sensor; allow 20–30s warm-up after power-on.'));
         break;
       case 'esp32_steam_read':
-        add3WireSensor(`steam_${f('PIN', defaultAdc)}`, type, 'Steam / Droplet Sensor', 'S (Analog)', f('PIN', defaultAdc), vLogic, L('Bề mặt mạ vàng phát hiện hơi nước ngưng tụ hoặc giọt mưa.', 'Analog moisture trace pad detects steam condensation or rain droplets.'));
+        add3WireSensor(`steam_${analogPin('PIN')}`, type, 'Steam / Droplet Sensor', 'S (Analog)', analogPin('PIN'), vLogic, L('Bề mặt mạ vàng phát hiện hơi nước ngưng tụ hoặc giọt mưa.', 'Analog moisture trace pad detects steam condensation or rain droplets.'));
         break;
       case 'esp32_flame_analog_read':
-        add3WireSensor(`flame_a_${f('PIN', defaultAdc)}`, type, 'Flame Sensor (Analog)', 'AO / S', f('PIN', defaultAdc), vLogic, L('Đọc cường độ tia hồng ngoại ngọn lửa liên tục qua chân Analog.', 'Continuous analog flame infrared intensity reading.'));
+        add3WireSensor(`flame_a_${analogPin('PIN')}`, type, 'Flame Sensor (Analog)', 'AO / S', analogPin('PIN'), vLogic, L('Đọc cường độ tia hồng ngoại ngọn lửa liên tục qua chân Analog.', 'Continuous analog flame infrared intensity reading.'));
         break;
       case 'esp32_obstacle_avoidance':
         add3WireSensor(`obst_${f('PIN', defaultIn)}`, type, 'Obstacle Avoidance IR', 'OUT / S', f('PIN', defaultIn), vLogic, L('Chỉnh biến trở trên module để hiệu chuẩn khoảng cách phát hiện vật cản (2–30cm).', 'Adjust onboard trimmer pot to calibrate obstacle range (2–30cm).'));
@@ -698,16 +704,16 @@ export function extractWiringConnections(
         break;
       case 'esp32_ad_button_5ch':
       case 'esp32_ad_button_is_pressed':
-        add3WireSensor(`adbtn_${f('PIN', defaultAdc)}`, type, '5-Channel AD Button', 'OUT / S', f('PIN', defaultAdc), vLogic, L('Đọc cả 5 nút nhấn SW1..SW5 thông qua thang chia áp điện trở trên 1 chân ADC.', 'Reads 5 buttons SW1..SW5 via resistor voltage divider over 1 ADC wire.'));
+        add3WireSensor(`adbtn_${analogPin('PIN')}`, type, '5-Channel AD Button', 'OUT / S', analogPin('PIN'), vLogic, L('Đọc cả 5 nút nhấn SW1..SW5 thông qua thang chia áp điện trở trên 1 chân ADC.', 'Reads 5 buttons SW1..SW5 via resistor voltage divider over 1 ADC wire.'));
         break;
       case 'esp32_potentiometer_read':
-        add3WireSensor(`pot_${f('PIN', defaultAdc)}`, type, 'Rotary Potentiometer', 'S / OUT', f('PIN', defaultAdc), vLogic, L('Xoay núm biến trở để thay đổi điện áp liên tục từ 0V đến VCC.', 'Turn rotary knob to sweep analog voltage from 0V to VCC.'));
+        add3WireSensor(`pot_${analogPin('PIN')}`, type, 'Rotary Potentiometer', 'S / OUT', analogPin('PIN'), vLogic, L('Xoay núm biến trở để thay đổi điện áp liên tục từ 0V đến VCC.', 'Turn rotary knob to sweep analog voltage from 0V to VCC.'));
         break;
       case 'esp32_encoder_sw_pressed':
         add3WireSensor(`enc_sw_${f('PIN', defaultIn)}`, type, 'Rotary Encoder (SW Button)', 'SW', f('PIN', defaultIn), vLogic, L('Chân SW của Rotary Encoder xuất mức THẤP khi nhấn trục núm xoay xuống.', 'Encoder shaft push-button SW pulls LOW when pressed.'));
         break;
       case 'esp32_joystick_axis_read': {
-        const pin = f('PIN', defaultAdc);
+        const pin = analogPin('PIN');
         const axis = f('AXIS', 'X');
         add3WireSensor(`joy_${axis}_${pin}`, type, `Joystick Module (${axis === 'X' ? 'VRx' : 'VRy'})`, axis === 'X' ? 'VRx' : 'VRy', pin, vLogic, L('Cấp nguồn VCC theo mức điện áp ADC của bo mạch.', 'Power Joystick VCC at MCU ADC reference voltage.'));
         break;
@@ -844,13 +850,13 @@ export function extractWiringConnections(
         addI2cModule('bme280', type, 'BME280 Temp/Hum/Press', f('ADDR', '0x76'), L('Cảm biến khí tượng 3-trong-1 nhiệt độ, độ ẩm & áp suất I2C.', '3-in-1 I2C temperature, humidity & barometric pressure sensor.'));
         break;
       case 'esp32_mq4_methane_read':
-        add3WireSensor(`mq4_${f('PIN', defaultAdc)}`, type, 'MQ-4 Methane (CH4)', 'AO', f('PIN', defaultAdc), '5V', L('Cảm biến khí Metan CH4 & khí đốt tự nhiên CNG; cấp 5V cho bộ đốt.', 'Methane CH4 & natural gas sensor; supply 5V to heater.'));
+        add3WireSensor(`mq4_${analogPin('PIN')}`, type, 'MQ-4 Methane (CH4)', 'AO', analogPin('PIN'), '5V', L('Cảm biến khí Metan CH4 & khí đốt tự nhiên CNG; cấp 5V cho bộ đốt.', 'Methane CH4 & natural gas sensor; supply 5V to heater.'));
         break;
       case 'esp32_mq7_co_read':
-        add3WireSensor(`mq7_${f('PIN', defaultAdc)}`, type, 'MQ-7 Carbon Monoxide (CO)', 'AO', f('PIN', defaultAdc), '5V', L('Cảm biến khí độc CO từ khói than/động cơ; cấp 5V.', 'Carbon Monoxide CO sensor; supply 5V to VCC.'));
+        add3WireSensor(`mq7_${analogPin('PIN')}`, type, 'MQ-7 Carbon Monoxide (CO)', 'AO', analogPin('PIN'), '5V', L('Cảm biến khí độc CO từ khói than/động cơ; cấp 5V.', 'Carbon Monoxide CO sensor; supply 5V to VCC.'));
         break;
       case 'esp32_mq135_air_read':
-        add3WireSensor(`mq135_${f('PIN', defaultAdc)}`, type, 'MQ-135 Air Quality', 'AO', f('PIN', defaultAdc), '5V', L('Phát hiện NH3, Benzen, khói thuốc và chất lượng không khí.', 'Detects NH3, Benzene, smoke, and CO2 air pollution.'));
+        add3WireSensor(`mq135_${analogPin('PIN')}`, type, 'MQ-135 Air Quality', 'AO', analogPin('PIN'), '5V', L('Phát hiện NH3, Benzen, khói thuốc và chất lượng không khí.', 'Detects NH3, Benzene, smoke, and CO2 air pollution.'));
         break;
       case 'esp32_pms5003_read': {
         const rx = f('RX', defaultIn);
@@ -874,13 +880,13 @@ export function extractWiringConnections(
         break;
       }
       case 'esp32_raindrop_analog':
-        add3WireSensor(`rain_a_${f('PIN', defaultAdc)}`, type, 'Raindrop Sensor (Analog)', 'AO', f('PIN', defaultAdc), vLogic, L('Đặt tấm mạch mạ niken nghiêng 15–30° ngoài trời để giọt mưa thoát nhanh, hộp LM393 để nơi khô ráo.', 'Tilt the rain board 15–30° outdoors and keep the LM393 control board dry.'));
+        add3WireSensor(`rain_a_${analogPin('PIN')}`, type, 'Raindrop Sensor (Analog)', 'AO', analogPin('PIN'), vLogic, L('Đặt tấm mạch mạ niken nghiêng 15–30° ngoài trời để giọt mưa thoát nhanh, hộp LM393 để nơi khô ráo.', 'Tilt the rain board 15–30° outdoors and keep the LM393 control board dry.'));
         break;
       case 'esp32_raindrop_digital':
         add3WireSensor(`rain_d_${f('PIN', defaultIn)}`, type, 'Raindrop Sensor (DO)', 'DO', f('PIN', defaultIn), vLogic, L('Chỉnh biến trở trên mạch LM393 để đặt ngưỡng báo mưa.', 'Adjust LM393 potentiometer to set rain trigger threshold.'));
         break;
       case 'esp32_pulse_xd58c_read':
-        add3WireSensor(`xd58c_${f('PIN', defaultAdc)}`, type, 'XD-58C Pulse Heart Sensor', 'S (Signal)', f('PIN', defaultAdc), vLogic, L('Đặt nhẹ đầu ngón tay lên mặt logo trái tim LED xanh (không ấn quá mạnh làm nghẽn mạch máu).', 'Rest fingertip gently over the green LED heart logo without pressing too hard.'));
+        add3WireSensor(`xd58c_${analogPin('PIN')}`, type, 'XD-58C Pulse Heart Sensor', 'S (Signal)', analogPin('PIN'), vLogic, L('Đặt nhẹ đầu ngón tay lên mặt logo trái tim LED xanh (không ấn quá mạnh làm nghẽn mạch máu).', 'Rest fingertip gently over the green LED heart logo without pressing too hard.'));
         break;
       case 'esp32_max30100_read':
         addI2cModule('max30100', type, 'MAX30100 Heart/SpO2', '0x57', L('Lưu ý trên mạch GY-MAX30100 màu xanh lá: kiểm tra trở kéo I2C lên 3.3V thay vì 1.8V.', 'Ensure GY-MAX30100 I2C pull-ups reference 3.3V.'));
@@ -908,7 +914,7 @@ export function extractWiringConnections(
         break;
       }
       case 'esp32_emg_muscle_read':
-        add3WireSensor(`emg_${f('PIN', defaultAdc)}`, type, 'EMG Muscle Sensor', 'SIG / OUT', f('PIN', defaultAdc), vLogic, L('Dán 2 điện cực lên bụng cơ bắp tay và 1 điện cực tham chiếu ở khuỷu xương.', 'Place 2 electrodes along the target muscle belly and 1 reference electrode on bony elbow.'));
+        add3WireSensor(`emg_${analogPin('PIN')}`, type, 'EMG Muscle Sensor', 'SIG / OUT', analogPin('PIN'), vLogic, L('Dán 2 điện cực lên bụng cơ bắp tay và 1 điện cực tham chiếu ở khuỷu xương.', 'Place 2 electrodes along the target muscle belly and 1 reference electrode on bony elbow.'));
         break;
       case 'esp32_mlx90614_read':
         addI2cModule('mlx90614', type, 'MLX90614 IR Thermometer', '0x5A', L('Đo thân nhiệt từ khoảng cách 2–5cm trước trán để đạt độ chính xác cao nhất.', 'Hold 2–5cm from forehead/target surface for accurate non-contact IR temperature.'));
@@ -943,10 +949,10 @@ export function extractWiringConnections(
         break;
       }
       case 'esp32_acs712_ac_read':
-        add3WireSensor(`acs_ac_${f('PIN', defaultAdc)}`, type, `ACS712 AC Current (${f('SENS', '185')}mV/A)`, 'OUT', f('PIN', defaultAdc), '5V', L('Đấu tải xoay chiều nối tiếp qua 1 dây pha (L) tại cọc vít lớn của ACS712. Cẩn thận cách điện cao áp!', 'Wire ONE AC live conductor in series through ACS712 screw terminals. Observe high-voltage safety!'));
+        add3WireSensor(`acs_ac_${analogPin('PIN')}`, type, `ACS712 AC Current (${f('SENS', '185')}mV/A)`, 'OUT', analogPin('PIN'), '5V', L('Đấu tải xoay chiều nối tiếp qua 1 dây pha (L) tại cọc vít lớn của ACS712. Cẩn thận cách điện cao áp!', 'Wire ONE AC live conductor in series through ACS712 screw terminals. Observe high-voltage safety!'));
         break;
       case 'esp32_zmpt101b_read':
-        add3WireSensor(`zmpt_${f('PIN', defaultAdc)}`, type, 'ZMPT101B AC 220V Sensor', 'OUT', f('PIN', defaultAdc), vLogic, L('CẢNH BÁO AN TOÀN: Ngắt aptomat điện lưới 220V trước khi đấu dây vào cọc L/N phía sơ cấp biến áp ZMPT101B!', 'HIGH-VOLTAGE SAFETY: Disconnect AC mains power before wiring L/N into ZMPT101B primary terminals!'));
+        add3WireSensor(`zmpt_${analogPin('PIN')}`, type, 'ZMPT101B AC 220V Sensor', 'OUT', analogPin('PIN'), vLogic, L('CẢNH BÁO AN TOÀN: Ngắt aptomat điện lưới 220V trước khi đấu dây vào cọc L/N phía sơ cấp biến áp ZMPT101B!', 'HIGH-VOLTAGE SAFETY: Disconnect AC mains power before wiring L/N into ZMPT101B primary terminals!'));
         break;
       case 'esp32_lj12a3_inductive':
         add3WireSensor(`lj12a3_${f('PIN', defaultIn)}`, type, 'LJ12A3 Inductive Metal', 'Đen (Signal)', f('PIN', defaultIn), '6–36V DC', L('Nâu = +6..36V DC, Xanh dương = GND chung, Đen = Ngõ ra (BẮT BUỘC qua opto PC817 hoặc đi-ốt/cầu phân áp về 3.3V trước khi vào GPIO!).', 'Brown = +6..36V, Blue = shared GND, Black = Signal (MUST step down via optocoupler/divider/diode to 3.3V!).'));

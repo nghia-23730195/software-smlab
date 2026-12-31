@@ -143,6 +143,7 @@ export function registerMicroPythonGenerators(): void {
   pythonGenerator.forBlock['esp32_dht_read'] = (block) => {
     addDef('import_pin', 'from machine import Pin');
     addDef('import_dht', 'import dht');
+    addDef('import_time', 'import time');
     const sensor = block.getFieldValue('SENSOR');
     const pin = block.getFieldValue('PIN');
     const metric = block.getFieldValue('METRIC');
@@ -151,8 +152,14 @@ export function registerMicroPythonGenerators(): void {
     addDef(
       'helper_dht',
       [
+        '_dht_last = {}',
         'def _read_dht(sensor, metric):',
-        '  sensor.measure()',
+        '  # The sensor fails when asked again too soon, so reuse the last measurement',
+        '  now = time.ticks_ms()',
+        '  last = _dht_last.get(id(sensor))',
+        '  if last is None or time.ticks_diff(now, last) > 1500:',
+        '    sensor.measure()',
+        '    _dht_last[id(sensor)] = now',
         '  return sensor.temperature() if metric == "TEMP" else sensor.humidity()',
       ].join('\n'),
     );
