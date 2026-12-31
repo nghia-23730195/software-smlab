@@ -1,7 +1,8 @@
-import type * as Blockly from 'blockly';
+import * as Blockly from 'blockly';
 import { Order, pythonGenerator } from 'blockly/python';
 import { formatMicroPythonPin, getActiveBoard, type BoardConfig } from '../../boards';
 import { getTranslations, type Language } from '../../i18n';
+import { stripDiacritics } from '../diacritics';
 import { registerMarketSensorGenerators } from './sensors';
 import { registerExtraMarketSensorGenerators } from './sensorsExtra';
 import { registerDisplayGenerators } from './displays';
@@ -268,13 +269,46 @@ export function registerMicroPythonGenerators(): void {
   registerAdvancedSensorMicroPython();
 }
 
+/** Blockly percent-encodes non-ASCII names, turning "tốc độ" into "t_E1_BB_91c__C4_91...". */
+class ReadableNames extends Blockly.Names {
+  override getDistinctName(name: string, type: string): string {
+    return super.getDistinctName(stripDiacritics(name), type);
+  }
+}
+
+/**
+ * workspaceToCode() emits top blocks by their position on the canvas, so a "forever" sitting
+ * above "on start" would loop before set-up ever ran. Emit "forever" stacks last instead.
+ */
+function workspaceToPython(workspace: Blockly.Workspace): string {
+  const gen = pythonGenerator;
+  if (!(gen.nameDB_ instanceof ReadableNames)) {
+    const reserved = (gen as unknown as { RESERVED_WORDS_: string }).RESERVED_WORDS_;
+    gen.nameDB_ = new ReadableNames(reserved);
+  }
+  gen.init(workspace);
+  const top = workspace.getTopBlocks(true);
+  const ordered = [
+    ...top.filter((b) => b.type !== 'esp32_forever'),
+    ...top.filter((b) => b.type === 'esp32_forever'),
+  ];
+  const chunks: string[] = [];
+  for (const block of ordered) {
+    let line = gen.blockToCode(block);
+    if (Array.isArray(line)) line = line[0];
+    if (!line) continue;
+    chunks.push(block.outputConnection ? gen.scrubNakedValue(line) : line);
+  }
+  return gen.finish(chunks.join('\n')).replace(/[ \t]+\n/g, '\n');
+}
+
 export function generateMicroPythonCode(
   workspace: Blockly.Workspace,
   board: BoardConfig,
   lang?: Language,
 ): string {
   registerMicroPythonGenerators();
-  const body = pythonGenerator.workspaceToCode(workspace).trim();
+  const body = workspaceToPython(workspace).trim();
   const g = getTranslations(lang).generator;
   const header = `${g.boardComment(board.name)}\n${g.createdByComment}\n`;
   if (!body) {

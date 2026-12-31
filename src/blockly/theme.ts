@@ -4,7 +4,7 @@ export const stemTheme = Blockly.Theme.defineTheme('esp32StemTheme', {
   name: 'esp32StemTheme',
   base: Blockly.Themes.Zelos,
   blockStyles: {
-    lifecycle_blocks: { colourPrimary: '#D97706', colourSecondary: '#B45309', colourTertiary: '#92400E' },
+    lifecycle_blocks: { colourPrimary: '#D97706', colourSecondary: '#B45309', colourTertiary: '#92400E', hat: 'cap' },
     gpio_blocks: { colourPrimary: '#1D4ED8', colourSecondary: '#1E40AF', colourTertiary: '#1E3A8A' },
     pwm_blocks: { colourPrimary: '#6D28D9', colourSecondary: '#5B21B6', colourTertiary: '#4C1D95' },
     adc_blocks: { colourPrimary: '#7E22CE', colourSecondary: '#6B21A8', colourTertiary: '#581C87' },
@@ -18,6 +18,13 @@ export const stemTheme = Blockly.Theme.defineTheme('esp32StemTheme', {
     timing_blocks: { colourPrimary: '#0369A1', colourSecondary: '#075985', colourTertiary: '#0C4A6E' },
     serial_blocks: { colourPrimary: '#334155', colourSecondary: '#1E293B', colourTertiary: '#0F172A' },
     wifi_blocks: { colourPrimary: '#BE185D', colourSecondary: '#9D174D', colourTertiary: '#831843' },
+    // Built-in Blockly blocks, matched to the category chips
+    logic_blocks: { colourPrimary: '#15803D', colourSecondary: '#166534', colourTertiary: '#14532D' },
+    loop_blocks: { colourPrimary: '#B45309', colourSecondary: '#92400E', colourTertiary: '#78350F' },
+    math_blocks: { colourPrimary: '#4D7C0F', colourSecondary: '#3F6212', colourTertiary: '#365314' },
+    text_blocks: { colourPrimary: '#0E7490', colourSecondary: '#155E75', colourTertiary: '#164E63' },
+    variable_blocks: { colourPrimary: '#C2410C', colourSecondary: '#9A3412', colourTertiary: '#7C2D12' },
+    procedure_blocks: { colourPrimary: '#BE123C', colourSecondary: '#9F1239', colourTertiary: '#881337' },
   },
   categoryStyles: {
     lifecycle_category: { colour: '#D97706' },
@@ -50,6 +57,12 @@ export const stemTheme = Blockly.Theme.defineTheme('esp32StemTheme', {
     timing_category: { colour: '#0369A1' },
     serial_category: { colour: '#334155' },
     wifi_category: { colour: '#BE185D' },
+    logic_category: { colour: '#15803D' },
+    loops_category: { colour: '#B45309' },
+    math_category: { colour: '#4D7C0F' },
+    text_category: { colour: '#0E7490' },
+    variables_category: { colour: '#C2410C' },
+    functions_category: { colour: '#BE123C' },
   },
   componentStyles: {
     workspaceBackgroundColour: '#FAFBFA',

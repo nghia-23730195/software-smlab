@@ -252,6 +252,10 @@ export function App() {
     [projectName, boardId],
   );
 
+  const handleBlockStart = useCallback((blockId: string | null) => {
+    workspaceRef.current?.highlightBlock(blockId);
+  }, []);
+
   const handleConnectToggle = async () => {
     const usbClient = serialClientRef.current;
     const wifiClient = wifiClientRef.current;
@@ -413,9 +417,13 @@ export function App() {
       setBoardId(project.boardId);
       setProjectName(project.name);
       setTimeout(() => {
-        workspaceRef.current?.loadWorkspaceState(project.workspaceState);
+        try {
+          workspaceRef.current?.loadWorkspaceState(project.workspaceState);
+          showToast('success', t.toasts.opened(project.name));
+        } catch {
+          showToast('error', t.editor.loadError);
+        }
       }, 20);
-      showToast('success', t.toasts.opened(project.name));
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : t.toasts.openError);
     }
@@ -511,6 +519,7 @@ export function App() {
                 layoutKey={`${viewMode}-${rightPanelTab ?? 'none'}-${showSerialMonitor}-${isStackedSplit}`}
                 initialState={initialWorkspaceState}
                 onCodeChange={handleCodeChange}
+                onNotify={showToast}
               />
             </div>
 
@@ -545,6 +554,7 @@ export function App() {
                   language={language}
                   board={board}
                   workspaceState={currentWorkspaceState}
+                  onBlockStart={handleBlockStart}
                   onSerialOutput={(chunk) => {
                     setShowSerialMonitor(true);
                     setSerialLogs((prev) => {

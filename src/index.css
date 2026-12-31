@@ -35,21 +35,150 @@ svg[display="none"] {
   display: none !important;
 }
 
-/* Precision Blockly chrome overrides */
-.blocklyToolboxDiv {
-  background-color: #fafbf9 !important;
-  border-right: 1px solid var(--lab-border) !important;
-  padding: 6px 0 !important;
-  min-width: 148px !important;
-  max-width: 190px !important;
-  overflow-y: auto !important;
+/* Block palette (Blockly 13 class names; --cat is set per row in blockly/palette.ts) */
+.smlab-blocks {
+  container: smlab-blocks / inline-size;
 }
 
-@media (max-width: 900px) {
-  .blocklyToolboxDiv {
-    min-width: 132px !important;
-    max-width: 164px !important;
+.blocklyToolbox {
+  box-sizing: border-box;
+  width: 204px;
+  padding: 6px 0;
+  background-color: #fafbf9;
+  border-right: 1px solid var(--lab-border);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.blocklyToolboxCategoryGroup,
+.blocklyToolboxCategoryContainer {
+  width: 100%;
+  min-width: 0;
+}
+
+.blocklyToolboxCategory {
+  box-sizing: border-box;
+  height: 28px;
+  margin: 0 6px 1px;
+  padding: 0 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.blocklyToolboxCategory:hover {
+  background-color: color-mix(in srgb, var(--cat) 10%, transparent);
+}
+
+.blocklyToolboxCategory.blocklyToolboxSelected {
+  background-color: color-mix(in srgb, var(--cat) 18%, transparent);
+}
+
+.blocklyToolboxCategoryContainer:focus-visible {
+  outline: none;
+}
+
+.blocklyToolboxCategoryContainer:focus-visible .blocklyToolboxCategory {
+  outline: 2px solid var(--lab-accent);
+  outline-offset: -1px;
+}
+
+.blocklyTreeRowContentContainer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+
+.smlab-cat-icon {
+  display: inline-flex !important;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background-color: var(--cat);
+}
+
+.smlab-cat-icon svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.blocklyToolboxCategoryLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: #2f3331;
+}
+
+.blocklyToolboxSelected .blocklyToolboxCategoryLabel {
+  color: var(--lab-ink);
+  font-weight: 600;
+}
+
+.blocklyTreeSeparator {
+  height: 0;
+  margin: 5px 12px;
+  border-bottom: 1px solid var(--lab-border);
+}
+
+/* Narrow pane: icons only, names stay available as tooltips */
+@container smlab-blocks (max-width: 480px) {
+  .blocklyToolbox {
+    width: 48px;
   }
+
+  .blocklyToolboxCategoryLabel {
+    display: none;
+  }
+
+  .smlab-loose-notice {
+    left: 60px;
+    max-width: calc(100% - 140px);
+  }
+}
+
+/* Loose stacks do not run, so they fade back */
+.blocklyDraggable.blocklyDisabled > .blocklyPath {
+  fill-opacity: 0.45;
+}
+
+.blocklyDraggable.blocklyDisabled .blocklyText {
+  fill: #374151 !important;
+}
+
+.smlab-loose-notice {
+  position: absolute;
+  bottom: 20px;
+  left: 216px;
+  z-index: 10;
+  max-width: min(340px, calc(100% - 300px));
+}
+
+/* The block the simulator is running right now */
+.blocklyDraggable > .blocklyPath {
+  transition: stroke 160ms ease-out;
+}
+
+.smlab-running > .blocklyPath {
+  stroke: #facc15;
+  stroke-width: 4px;
+  transition: none;
 }
 
 .blocklyScrollbarHandle {
@@ -70,37 +199,6 @@ svg[display="none"] {
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
-}
-
-.blocklyTreeRow {
-  height: 29px !important;
-  line-height: 29px !important;
-  margin: 1px 6px !important;
-  border-radius: 5px !important;
-  padding-left: 7px !important;
-  padding-right: 8px !important;
-  transition: background-color 120ms ease;
-}
-
-.blocklyTreeRow:hover {
-  background-color: #eef0ec !important;
-}
-
-.blocklyTreeSelected {
-  background-color: #e6eae5 !important;
-}
-
-.blocklyTreeSelected .blocklyTreeLabel {
-  color: #141615 !important;
-  font-weight: 600 !important;
-}
-
-.blocklyTreeLabel {
-  font-family: var(--font-sans) !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  color: #2f3331 !important;
-  letter-spacing: -0.005em !important;
 }
 
 .blocklyFlyoutBackground {

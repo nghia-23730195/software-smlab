@@ -131,6 +131,28 @@ export interface Translations {
     openError: string;
     sampleLoaded: (title: string) => string;
   };
+  editor: {
+    search: string;
+    searchAria: string;
+    clearSearch: string;
+    noResults: (q: string) => string;
+    filterAria: string;
+    filterAll: string;
+    filterCore: string;
+    filterParts: string;
+    undo: string;
+    redo: string;
+    tidy: string;
+    fit: string;
+    clearAll: string;
+    cleared: string;
+    looseBlocks: (n: number) => string;
+    showLoose: string;
+    codeError: string;
+    loadError: string;
+    ok: string;
+    cancel: string;
+  };
   toolbox: {
     lifecycle: string;
     kit1EnvGas: string;
@@ -428,6 +450,28 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       openError: 'Không thể đọc file dự án.',
       sampleLoaded: (title) => `Đã mở bài mẫu: ${title}`,
     },
+    editor: {
+      search: 'Tìm khối: nhiệt độ, servo…',
+      searchAria: 'Tìm khối lệnh',
+      clearSearch: 'Xóa tìm kiếm',
+      noResults: (q) => `Không có khối nào khớp “${q}”`,
+      filterAria: 'Lọc danh mục khối',
+      filterAll: 'Tất cả',
+      filterCore: 'Lập trình',
+      filterParts: 'Linh kiện',
+      undo: 'Hoàn tác (Ctrl+Z)',
+      redo: 'Làm lại (Ctrl+Shift+Z)',
+      tidy: 'Xếp gọn các khối',
+      fit: 'Thu phóng vừa khung nhìn',
+      clearAll: 'Xóa hết khối lệnh',
+      cleared: 'Đã xóa hết khối. Nhấn Ctrl+Z để lấy lại.',
+      looseBlocks: (n) => `${n} cụm khối chưa gắn vào chương trình nên sẽ không chạy`,
+      showLoose: 'Xem',
+      codeError: 'Không tạo được code từ khối lệnh',
+      loadError: 'Không mở được dự án vì có khối lệnh không hợp lệ. Bài đang làm vẫn được giữ nguyên.',
+      ok: 'Đồng ý',
+      cancel: 'Hủy',
+    },
     toolbox: {
       lifecycle: 'Khởi động',
       kit1EnvGas: '1. Môi trường & Khí',
@@ -720,6 +764,28 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       opened: (name) => `Opened project "${name}".`,
       openError: 'Unable to read project file.',
       sampleLoaded: (title) => `Loaded sample: ${title}`,
+    },
+    editor: {
+      search: 'Find a block: servo, temp…',
+      searchAria: 'Search blocks',
+      clearSearch: 'Clear search',
+      noResults: (q) => `No blocks match “${q}”`,
+      filterAria: 'Filter block categories',
+      filterAll: 'All',
+      filterCore: 'Coding',
+      filterParts: 'Parts',
+      undo: 'Undo (Ctrl+Z)',
+      redo: 'Redo (Ctrl+Shift+Z)',
+      tidy: 'Tidy up blocks',
+      fit: 'Zoom to fit',
+      clearAll: 'Delete all blocks',
+      cleared: 'All blocks deleted. Press Ctrl+Z to bring them back.',
+      looseBlocks: (n) => `${n} loose ${n === 1 ? 'stack is' : 'stacks are'} not attached, so ${n === 1 ? 'it' : 'they'} will not run`,
+      showLoose: 'Show',
+      codeError: 'Could not generate code from the blocks',
+      loadError: 'This project contains invalid blocks and could not be opened. Your current work is unchanged.',
+      ok: 'OK',
+      cancel: 'Cancel',
     },
     toolbox: {
       lifecycle: 'Lifecycle',

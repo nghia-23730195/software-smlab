@@ -6,6 +6,11 @@ Nền tảng Web lập trình kéo-thả trực quan (Blockly), mô phỏng mạ
 
 ## Tính năng chính
 
+- **Trình kéo-thả kiểu Scratch:**
+  - Tìm khối không cần gõ dấu (`nhiet do` ra "Nhiệt độ"), lọc nhanh danh mục **Lập trình / Linh kiện**.
+  - Khối đang chạy phát sáng khi mô phỏng; khối chưa gắn vào chương trình được làm mờ và báo "sẽ không chạy".
+  - Hoàn tác / làm lại, xếp gọn, thu phóng vừa khung; mở bài mẫu hay xóa hết đều hoàn tác được.
+  - Hàm và "thay đổi biến" chạy trên cả MicroPython, Arduino C++ và trình mô phỏng.
 - **13 dòng vi điều khiển:**
   - **Espressif (MicroPython):** `ESP32 DevKit V1`, `ESP32-S3`, `ESP32-C3`, `ESP32-S2`, `ESP32-C6`, `ESP8266`
   - **Arduino (C++ `.ino`):** `Arduino Uno R3`, `Arduino Nano`, `Arduino Mega 2560`, `Arduino Uno R4 WiFi`
@@ -51,6 +56,9 @@ src/
 │   ├── blocks/             # Định nghĩa khối lệnh Blockly (GPIO, 46 Cảm biến, OLED, LCD, Wi-Fi)
 │   ├── generators/         # Bộ sinh code MicroPython (.py) & Arduino C++ (.ino)
 │   ├── locale.ts           # Chuyển đổi ngôn ngữ Blockly VI / EN
+│   ├── blockSearch.ts      # Tìm khối lệnh không dấu
+│   ├── looseBlocks.ts      # Phát hiện & vô hiệu hóa khối rời
+│   ├── palette.ts          # Icon danh mục, khay khối, khoảng cách hút khối
 │   ├── theme.ts            # Bảng màu khối lệnh & danh mục
 │   └── toolbox.ts          # Cây danh mục khối lệnh tách riêng theo nhóm
 ├── components/             # Giao diện React (HeaderBar, WokwiWorkbench, WiringPanel, CodePanel, SerialMonitor, Modals)

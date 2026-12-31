@@ -18,6 +18,8 @@ export interface SimulationCallbacks {
   onOledUpdate: (ops: OledDrawOp[], inverted: boolean) => void;
   onLcdUpdate: (lines: string[], backlight: boolean) => void;
   onSerialPrint: (line: string) => void;
+  /** Called right before a statement block runs, and with null once the program ends. */
+  onBlockStart?: (blockId: string | null) => void;
   getEnv: () => SimulatedSensorEnvironment;
 }
 
@@ -27,7 +29,10 @@ export type OledDrawOp =
   | { kind: 'rect'; x: number; y: number; w: number; h: number; fill: boolean };
 
 interface BlockNode {
+  id?: string;
   type?: string;
+  extraState?: unknown;
+  disabledReasons?: string[];
   fields?: Record<string, unknown>;
   inputs?: Record<string, { block?: BlockNode; shadow?: BlockNode }>;
   next?: { block?: BlockNode };
@@ -37,6 +42,16 @@ function getInputNode(block: BlockNode, name: string): BlockNode | undefined {
   const slot = block.inputs?.[name];
   return slot?.block ?? slot?.shadow;
 }
+
+function variableKey(field: unknown, fallback: string): string {
+  if (typeof field === 'object' && field !== null && 'id' in field) {
+    return String((field as { id: string }).id);
+  }
+  return String(field ?? fallback);
+}
+
+type Flow = 'break' | 'continue' | 'return' | void;
+const MAX_CALL_DEPTH = 64;
 
 function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -87,6 +102,43 @@ export class BlocklyCircuitSimulator {
     let lcdLines = [' '.repeat(16), ' '.repeat(16)];
     let lcdBacklight = true;
     let stepBudget = 0;
+    let callDepth = 0;
+    let returnValue: number | string | boolean = 0;
+
+    const topBlocks = (
+      (workspaceState as { blocks?: { blocks?: BlockNode[] } }).blocks?.blocks ?? []
+    ).filter((b) => !b.disabledReasons?.length);
+    const procedures = new Map<string, BlockNode>();
+    for (const b of topBlocks) {
+      if (b.type === 'procedures_defnoreturn' || b.type === 'procedures_defreturn') {
+        procedures.set(String(b.fields?.['NAME'] ?? ''), b);
+      }
+    }
+
+    const callProcedure = async (node: BlockNode): Promise<number | string | boolean> => {
+      const call = (node.extraState ?? {}) as { name?: string };
+      const def = procedures.get(String(call.name ?? node.fields?.['NAME'] ?? ''));
+      if (!def) return 0;
+      if (callDepth >= MAX_CALL_DEPTH) {
+        throw new Error(`Function "${call.name}" calls itself too many times`);
+      }
+      const params = ((def.extraState ?? {}) as { params?: { id?: string; name: string }[] }).params ?? [];
+      const args: (number | string | boolean)[] = [];
+      for (let i = 0; i < params.length; i += 1) {
+        args.push(await evalValue(getInputNode(node, `ARG${i}`)));
+      }
+      const saved = params.map((p) => vars.get(p.id ?? p.name));
+      params.forEach((p, i) => vars.set(p.id ?? p.name, args[i]));
+      callDepth += 1;
+      try {
+        const flow = await execChain(getInputNode(def, 'STACK'));
+        if (flow === 'return') return returnValue;
+        return def.type === 'procedures_defreturn' ? await evalValue(getInputNode(def, 'RETURN')) : 0;
+      } finally {
+        callDepth -= 1;
+        params.forEach((p, i) => vars.set(p.id ?? p.name, saved[i] ?? 0));
+      }
+    };
 
     const evalValue = async (node?: BlockNode): Promise<number | string | boolean> => {
       if (!node || !node.type) return 0;
@@ -100,6 +152,8 @@ export class BlocklyCircuitSimulator {
           return String(node.fields?.['TEXT'] ?? '');
         case 'logic_boolean':
           return f('BOOL', 'TRUE') === 'TRUE';
+        case 'procedures_callreturn':
+          return callProcedure(node);
         case 'variables_get': {
           const varField = node.fields?.['VAR'];
           const key = typeof varField === 'object' && varField !== null && 'id' in varField
@@ -286,7 +340,7 @@ export class BlocklyCircuitSimulator {
       }
     };
 
-    const execChain = async (startNode?: BlockNode): Promise<'break' | 'continue' | void> => {
+    const execChain = async (startNode?: BlockNode): Promise<Flow> => {
       let cur = startNode;
       while (cur && cur.type) {
         if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -297,6 +351,11 @@ export class BlocklyCircuitSimulator {
         }
 
         const f = (k: string, d = '') => String(cur?.fields?.[k] ?? d);
+        if (cur.disabledReasons?.length) {
+          cur = cur.next?.block;
+          continue;
+        }
+        if (cur.id) cb.onBlockStart?.(cur.id);
 
         switch (cur.type) {
           case 'esp32_on_start':
@@ -306,6 +365,7 @@ export class BlocklyCircuitSimulator {
           case 'esp32_forever':
             while (!signal.aborted) {
               const flow = await execChain(getInputNode(cur, 'DO'));
+              if (flow === 'return') return flow;
               if (flow === 'break') break;
               // Automatic minimal yield if user forgot a sleep block inside Forever
               await sleepAbortable(30, signal);
@@ -560,6 +620,7 @@ export class BlocklyCircuitSimulator {
             const times = Math.max(0, Math.floor(Number(await evalValue(getInputNode(cur, 'TIMES')))));
             for (let i = 0; i < times; i += 1) {
               const res = await execChain(getInputNode(cur, 'DO'));
+              if (res === 'return') return res;
               if (res === 'break') break;
             }
             break;
@@ -571,6 +632,7 @@ export class BlocklyCircuitSimulator {
               const cond = Boolean(await evalValue(getInputNode(cur, 'BOOL')));
               if (until ? cond : !cond) break;
               const res = await execChain(getInputNode(cur, 'DO'));
+              if (res === 'return') return res;
               if (res === 'break') break;
               await sleepAbortable(20, signal);
             }
@@ -589,6 +651,7 @@ export class BlocklyCircuitSimulator {
             for (let v = from; from <= to ? v <= to : v >= to; v += step) {
               vars.set(key, v);
               const res = await execChain(getInputNode(cur, 'DO'));
+              if (res === 'return') return res;
               if (res === 'break') break;
             }
             break;
@@ -596,6 +659,24 @@ export class BlocklyCircuitSimulator {
 
           case 'controls_flow_statements':
             return f('FLOW', 'BREAK') === 'BREAK' ? 'break' : 'continue';
+
+          case 'procedures_callnoreturn':
+          case 'procedures_callreturn':
+            await callProcedure(cur);
+            break;
+
+          case 'procedures_ifreturn':
+            if (await evalValue(getInputNode(cur, 'CONDITION'))) {
+              returnValue = await evalValue(getInputNode(cur, 'VALUE'));
+              return 'return';
+            }
+            break;
+
+          case 'math_change': {
+            const key = variableKey(cur.fields?.['VAR'], 'x');
+            vars.set(key, Number(vars.get(key) ?? 0) + Number(await evalValue(getInputNode(cur, 'DELTA'))));
+            break;
+          }
 
           case 'variables_set': {
             const varField = cur.fields?.['VAR'];
@@ -615,17 +696,18 @@ export class BlocklyCircuitSimulator {
     };
 
     try {
-      const blocksRoot = (workspaceState as { blocks?: { blocks?: BlockNode[] } }).blocks;
-      const topBlocks = blocksRoot?.blocks ?? [];
-      const startBlock = topBlocks.find((b) => b.type === 'esp32_on_start') ?? topBlocks[0];
-      if (startBlock) {
-        await execChain(startBlock);
+      // Same order as the generated code: set-up blocks first, then a stand-alone "forever"
+      for (const b of topBlocks) if (b.type === 'esp32_on_start') await execChain(b);
+      for (const b of topBlocks) if (b.type === 'esp32_forever') await execChain(b);
+      if (!topBlocks.some((b) => b.type === 'esp32_on_start' || b.type === 'esp32_forever')) {
+        await execChain(topBlocks.find((b) => !b.type?.startsWith('procedures_def')));
       }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         cb.onSerialPrint(`[Sim Error] ${err instanceof Error ? err.message : String(err)}\r\n`);
       }
     } finally {
+      cb.onBlockStart?.(null);
       if (this.abortController === controller) {
         this.running = false;
         this.abortController = null;

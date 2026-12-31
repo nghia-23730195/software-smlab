@@ -1,6 +1,7 @@
 import * as Blockly from 'blockly';
 import type { BoardConfig } from '../../boards';
 import type { Language } from '../../i18n';
+import { stripDiacritics } from '../diacritics';
 import { registerExtraArduinoSensors } from './arduinoSensorsExtra';
 import { registerSensorKit42Arduino } from './sensorKit42Cpp';
 import { registerAdvancedSensorArduino } from './sensorsAdvancedCpp';
@@ -40,7 +41,7 @@ class ArduinoGenerator extends Blockly.CodeGenerator {
   }
 
   sanitizeName(name: string): string {
-    const clean = name.replace(/[^a-zA-Z0-9_]/g, '_');
+    const clean = stripDiacritics(name).replace(/[^a-zA-Z0-9_]/g, '_');
     return /^\d/.test(clean) ? `v_${clean}` : clean || 'var_x';
   }
 
@@ -614,6 +615,51 @@ function registerArduinoBlocks(): void {
     const varName = arduinoGen.sanitizeName(block.getField('VAR')?.getText() ?? 'x');
     const val = arduinoGen.valueToCode(block, 'VALUE', ORDER_NONE) || '0';
     return `${varName} = ${val};\n`;
+  };
+
+  arduinoGen.forBlock['math_change'] = (block) => {
+    const varName = arduinoGen.sanitizeName(block.getField('VAR')?.getText() ?? 'x');
+    const delta = arduinoGen.valueToCode(block, 'DELTA', ORDER_NONE) || '0';
+    return `${varName} += ${delta};\n`;
+  };
+
+  // --- Functions ---
+  const defineFunction = (block: Blockly.Block): null => {
+    const returns = block.type === 'procedures_defreturn';
+    const name = arduinoGen.sanitizeName(block.getFieldValue('NAME'));
+    const params = block
+      .getVarModels()
+      .map((v) => `float ${arduinoGen.sanitizeName(v.getName())}`)
+      .join(', ');
+    const body = arduinoGen.statementToCode(block, 'STACK');
+    const result = returns
+      ? `${arduinoGen.INDENT}return ${arduinoGen.valueToCode(block, 'RETURN', ORDER_NONE) || '0'};\n`
+      : '';
+    arduinoGen.addGlobal(
+      `func_${name}`,
+      `${returns ? 'float' : 'void'} ${name}(${params}) {\n${body}${result}}`,
+    );
+    return null;
+  };
+  arduinoGen.forBlock['procedures_defnoreturn'] = defineFunction;
+  arduinoGen.forBlock['procedures_defreturn'] = defineFunction;
+
+  const callFunction = (block: Blockly.Block): string => {
+    const args: string[] = [];
+    for (let i = 0; block.getInput(`ARG${i}`); i += 1) {
+      args.push(arduinoGen.valueToCode(block, `ARG${i}`, ORDER_NONE) || '0');
+    }
+    return `${arduinoGen.sanitizeName(block.getFieldValue('NAME'))}(${args.join(', ')})`;
+  };
+  arduinoGen.forBlock['procedures_callnoreturn'] = (block) => `${callFunction(block)};\n`;
+  arduinoGen.forBlock['procedures_callreturn'] = (block) => [callFunction(block), ORDER_ATOMIC];
+
+  arduinoGen.forBlock['procedures_ifreturn'] = (block) => {
+    const cond = arduinoGen.valueToCode(block, 'CONDITION', ORDER_NONE) || 'false';
+    const value = block.getInput('VALUE')
+      ? ` ${arduinoGen.valueToCode(block, 'VALUE', ORDER_NONE) || '0'}`
+      : '';
+    return `if (${cond}) {\n${arduinoGen.INDENT}return${value};\n}\n`;
   };
 }
 

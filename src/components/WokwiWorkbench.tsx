@@ -36,6 +36,7 @@ interface WokwiWorkbenchProps {
   board: BoardConfig;
   workspaceState: Record<string, unknown>;
   onSerialOutput: (text: string) => void;
+  onBlockStart?: (blockId: string | null) => void;
 }
 
 const WIRE_PALETTE = [
@@ -269,6 +270,7 @@ export function WokwiWorkbench({
   board,
   workspaceState,
   onSerialOutput,
+  onBlockStart,
 }: WokwiWorkbenchProps) {
   const isEn = language === 'en';
   const mcuTag = useMemo(() => getWokwiBoardTag(board), [board]);
@@ -651,6 +653,7 @@ export function WokwiWorkbench({
       .start(workspaceState, {
         getEnv: () => sensorEnvRef.current,
         onSerialPrint: (line) => onSerialOutput(line),
+        onBlockStart,
         onBuiltinLed: (on) => {
           const m = domRefs.current.get('__mcu__');
           if (m) {

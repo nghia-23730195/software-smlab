@@ -1,7 +1,53 @@
-import type * as Blockly from 'blockly';
 import { getTranslations, type Language } from '../i18n';
 
-export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDefinition {
+export interface ToolboxBlock {
+  kind: 'block';
+  type: string;
+  fields?: Record<string, unknown>;
+  inputs?: Record<string, unknown>;
+  extraState?: Record<string, unknown>;
+}
+
+export interface ToolboxCategoryDef {
+  kind: 'category';
+  /** Stable id, independent of language: picks the icon and the palette filter group. */
+  toolboxitemid: string;
+  name: string;
+  categorystyle: string;
+  contents?: ToolboxBlock[];
+  custom?: string;
+}
+
+export interface StemToolbox {
+  kind: 'categoryToolbox';
+  contents: (ToolboxCategoryDef | { kind: 'sep' })[];
+}
+
+export type PaletteFilter = 'all' | 'core' | 'parts';
+
+const CORE_CATEGORIES = new Set([
+  'lifecycle',
+  'gpio',
+  'timing',
+  'serial',
+  'logic',
+  'loops',
+  'math',
+  'text',
+  'variables',
+  'functions',
+]);
+
+/** Narrow the palette to programming basics or to hardware parts, keeping the category order. */
+export function filterToolbox(toolbox: StemToolbox, filter: PaletteFilter): StemToolbox {
+  if (filter === 'all') return toolbox;
+  const contents = toolbox.contents.filter(
+    (item) => item.kind === 'category' && CORE_CATEGORIES.has(item.toolboxitemid) === (filter === 'core'),
+  );
+  return { ...toolbox, contents };
+}
+
+export function getStemToolbox(lang: Language): StemToolbox {
   const tr = getTranslations(lang);
   const tb = tr.toolbox;
 
@@ -10,6 +56,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
     contents: [
       {
         kind: 'category',
+        toolboxitemid: 'lifecycle',
         name: tb.lifecycle,
         categorystyle: 'lifecycle_category',
         contents: [
@@ -22,6 +69,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       // =====================================================================
       {
         kind: 'category',
+        toolboxitemid: 'kit_env',
         name: tb.kit1EnvGas,
         categorystyle: 'kit_env_category',
         contents: [
@@ -41,6 +89,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       // =====================================================================
       {
         kind: 'category',
+        toolboxitemid: 'kit_motion',
         name: tb.kit2MotionDistForce,
         categorystyle: 'kit_motion_category',
         contents: [
@@ -60,6 +109,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       // =====================================================================
       {
         kind: 'category',
+        toolboxitemid: 'kit_mag',
         name: tb.kit3MagSoundId,
         categorystyle: 'kit_mag_category',
         contents: [
@@ -90,6 +140,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       // =====================================================================
       {
         kind: 'category',
+        toolboxitemid: 'kit_input',
         name: tb.kit4InputComm,
         categorystyle: 'kit_input_category',
         contents: [
@@ -109,6 +160,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       // =====================================================================
       {
         kind: 'category',
+        toolboxitemid: 'kit_output',
         name: tb.kit5OutputDisplayAudio,
         categorystyle: 'kit_output_category',
         contents: [
@@ -195,6 +247,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       // =====================================================================
       {
         kind: 'category',
+        toolboxitemid: 'kit_actuator',
         name: tb.kit6Actuators,
         categorystyle: 'kit_actuator_category',
         contents: [
@@ -222,6 +275,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       // =====================================================================
       {
         kind: 'category',
+        toolboxitemid: 'adv_agri',
         name: tb.adv1AgriHydro,
         categorystyle: 'adv_agri_category',
         contents: [
@@ -236,6 +290,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'adv_weather',
         name: tb.adv2WeatherAir,
         categorystyle: 'adv_weather_category',
         contents: [
@@ -259,6 +314,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'adv_med',
         name: tb.adv3MedBio,
         categorystyle: 'adv_med_category',
         contents: [
@@ -273,6 +329,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'adv_robot',
         name: tb.adv4RobotNav,
         categorystyle: 'adv_robot_category',
         contents: [
@@ -291,6 +348,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'adv_ind',
         name: tb.adv5IndPower,
         categorystyle: 'adv_ind_category',
         contents: [
@@ -311,6 +369,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       { kind: 'sep' },
       {
         kind: 'category',
+        toolboxitemid: 'oled',
         name: tb.oled,
         categorystyle: 'oled_category',
         contents: [
@@ -340,6 +399,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'lcd',
         name: tb.lcd,
         categorystyle: 'lcd_category',
         contents: [
@@ -359,6 +419,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'gpio',
         name: tb.gpio,
         categorystyle: 'gpio_category',
         contents: [
@@ -377,6 +438,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'timing',
         name: tb.timing,
         categorystyle: 'timing_category',
         contents: [
@@ -398,6 +460,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'serial',
         name: tb.serial,
         categorystyle: 'serial_category',
         contents: [
@@ -412,6 +475,7 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'wifi',
         name: tb.wifi,
         categorystyle: 'wifi_category',
         contents: [
@@ -438,11 +502,20 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       { kind: 'sep' },
       {
         kind: 'category',
+        toolboxitemid: 'logic',
         name: tb.logic,
-        colour: '#5B80A5',
+        categorystyle: 'logic_category',
         contents: [
           { kind: 'block', type: 'controls_if' },
-          { kind: 'block', type: 'logic_compare' },
+          { kind: 'block', type: 'controls_if', extraState: { hasElse: true } },
+          {
+            kind: 'block',
+            type: 'logic_compare',
+            inputs: {
+              A: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+              B: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+            },
+          },
           { kind: 'block', type: 'logic_operation' },
           { kind: 'block', type: 'logic_negate' },
           { kind: 'block', type: 'logic_boolean' },
@@ -450,8 +523,9 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'loops',
         name: tb.loops,
-        colour: '#5BA55B',
+        categorystyle: 'loops_category',
         contents: [
           {
             kind: 'block',
@@ -475,12 +549,20 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'math',
         name: tb.math,
-        colour: '#5B67A5',
+        categorystyle: 'math_category',
         contents: [
           { kind: 'block', type: 'math_number', fields: { NUM: 0 } },
-          { kind: 'block', type: 'math_arithmetic' },
-          { kind: 'block', type: 'math_round' },
+          {
+            kind: 'block',
+            type: 'math_arithmetic',
+            inputs: {
+              A: { shadow: { type: 'math_number', fields: { NUM: 1 } } },
+              B: { shadow: { type: 'math_number', fields: { NUM: 1 } } },
+            },
+          },
+          { kind: 'block', type: 'math_round', inputs: { NUM: { shadow: { type: 'math_number', fields: { NUM: 3.7 } } } } },
           {
             kind: 'block',
             type: 'math_random_int',
@@ -493,24 +575,34 @@ export function getStemToolbox(lang: Language): Blockly.utils.toolbox.ToolboxDef
       },
       {
         kind: 'category',
+        toolboxitemid: 'text',
         name: tb.text,
-        colour: '#5BA58C',
+        categorystyle: 'text_category',
         contents: [
           { kind: 'block', type: 'text' },
-          { kind: 'block', type: 'text_join' },
-          { kind: 'block', type: 'text_length' },
+          {
+            kind: 'block',
+            type: 'text_join',
+            inputs: {
+              ADD0: { shadow: { type: 'text', fields: { TEXT: 'smlab ' } } },
+              ADD1: { shadow: { type: 'text', fields: { TEXT: '2026' } } },
+            },
+          },
+          { kind: 'block', type: 'text_length', inputs: { VALUE: { shadow: { type: 'text', fields: { TEXT: 'smlab' } } } } },
         ],
       },
       {
         kind: 'category',
+        toolboxitemid: 'variables',
         name: tb.variables,
-        colour: '#A55B80',
+        categorystyle: 'variables_category',
         custom: 'VARIABLE',
       },
       {
         kind: 'category',
+        toolboxitemid: 'functions',
         name: tb.functions,
-        colour: '#995BA5',
+        categorystyle: 'functions_category',
         custom: 'PROCEDURE',
       },
     ],
