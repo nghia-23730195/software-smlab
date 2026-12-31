@@ -20,7 +20,8 @@ Nền tảng Web lập trình kéo-thả trực quan (Blockly), mô phỏng mạ
   - **Arduino (C++ `.ino`):** `Arduino Uno R3`, `Arduino Nano`, `Arduino Mega 2560`, `Arduino Uno R4 WiFi`
   - **Raspberry Pi (MicroPython):** `Raspberry Pi Pico / Pico W (RP2040)`, `Pico 2 / 2 W (RP2350)`
   - **STM32 (MicroPython):** `STM32F411 Black Pill`
-- **46 khối cảm biến + Màn hình OLED SSD1306 & LCD 1602/2004 I2C:** Tự sinh driver MicroPython thuần không phụ thuộc thư viện ngoài và code Arduino C++ chuẩn.
+- **85+ khối cảm biến, màn hình & cơ cấu chấp hành:** Bao trọn bộ **42-in-1 STEM Kit** (6 nhóm), **5 nhóm cảm biến chuyên sâu** (Nông nghiệp & Thủy canh, Khí tượng & Bụi mịn PM2.5, Y tế & Sinh trắc, Robot/IMU 9 trục/GPS/ToF, Công nghiệp & Điện năng AC/DC) cùng màn hình **OLED SSD1306, LCD 1602 I2C, LCD 2004 I2C** — tự sinh driver MicroPython thuần không phụ thuộc thư viện ngoài và code Arduino C++ chuẩn.
+- **72 bài mẫu STEM theo từng module:** Tích hợp khung tìm kiếm nhanh không dấu theo tên linh kiện (`DHT11`, `RFID`, `MPU9250`, `pH`, `LCD 2004`...) và tự động đổi chân GPIO theo bo mạch đang chọn.
 - **Bàn mạch & Mô phỏng kiểu Wokwi (`@wokwi/elements`):** Hiển thị linh kiện thật, đi dây vuông góc tự động theo chân GPIO, cho phép kéo-thả linh kiện, nối thêm dây và bấm **Mô phỏng mạch** ngay trên trình duyệt.
 - **Sơ đồ đấu nối mạch tự động:** Vẽ sơ đồ SVG + bảng kiểm tra chân cắm theo thời gian thực và xuất file `.svg`.
 - **Nạp USB chủ động & Nạp Không Dây 1-1 (`192.168.4.1`):**
