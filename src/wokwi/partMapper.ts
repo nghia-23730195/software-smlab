@@ -40,7 +40,8 @@ export const WOKWI_PART_CATALOG: CatalogPartDef[] = [
   { typeId: 'hc-sr04', tag: 'wokwi-hc-sr04', label: { vi: 'Siêu âm HC-SR04', en: 'HC-SR04 Ultrasonic' } },
   { typeId: 'dht22', tag: 'wokwi-dht22', label: { vi: 'Cảm biến DHT22', en: 'DHT22 Temp/Hum' } },
   { typeId: 'ssd1306', tag: 'wokwi-ssd1306', label: { vi: 'Màn hình OLED SSD1306', en: 'SSD1306 OLED' } },
-  { typeId: 'lcd1602', tag: 'wokwi-lcd1602', label: { vi: 'Màn hình LCD 1602 I2C', en: 'LCD 1602 I2C' }, attrs: { pins: 'i2c' } },
+  { typeId: 'lcd1602', tag: 'wokwi-lcd1602', label: { vi: 'Màn hình LCD 1602 I2C (16×2)', en: 'LCD 1602 I2C (16×2)' }, attrs: { pins: 'i2c' } },
+  { typeId: 'lcd2004', tag: 'wokwi-lcd2004', label: { vi: 'Màn hình LCD 2004 I2C (20×4)', en: 'LCD 2004 I2C (20×4)' }, attrs: { pins: 'i2c' } },
   { typeId: 'pir', tag: 'wokwi-pir-motion-sensor', label: { vi: 'Chuyển động PIR', en: 'PIR Motion Sensor' } },
   { typeId: 'ldr', tag: 'wokwi-photoresistor-sensor', label: { vi: 'Quang trở LDR', en: 'Photoresistor LDR' } },
   { typeId: 'mpu6050', tag: 'wokwi-mpu6050', label: { vi: 'Gia tốc MPU6050', en: 'MPU6050 IMU' } },
@@ -71,10 +72,12 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
 } {
   const t = mod.blockType;
   if (t.startsWith('esp32_oled_') || t.startsWith('esp32_lcd128x32_')) return { tag: 'wokwi-ssd1306' };
-  if (t === 'esp32_lcd_init' && mod.title.includes('2004')) {
+  if (t.startsWith('esp32_lcd2004_') || (t.startsWith('esp32_lcd_') && mod.title.includes('2004'))) {
     return { tag: 'wokwi-lcd2004', attrs: { pins: 'i2c' } };
   }
-  if (t.startsWith('esp32_lcd_')) return { tag: 'wokwi-lcd1602', attrs: { pins: 'i2c' } };
+  if (t.startsWith('esp32_lcd1602_') || t.startsWith('esp32_lcd_')) {
+    return { tag: 'wokwi-lcd1602', attrs: { pins: 'i2c' } };
+  }
   if (t === 'esp32_servo_angle') return { tag: 'wokwi-servo' };
   if (t === 'esp32_ultrasonic_read') return { tag: 'wokwi-hc-sr04' };
   if (t === 'esp32_dht_read' || t === 'esp32_aht20_read' || t === 'esp32_sht3x_read' || t === 'esp32_bme280_read') {

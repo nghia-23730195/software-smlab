@@ -294,6 +294,57 @@ export function extractWiringConnections(
         break;
       }
 
+      case 'esp32_lcd1602_init':
+      case 'esp32_lcd1602_lines':
+      case 'esp32_lcd1602_print':
+      case 'esp32_lcd1602_clear':
+      case 'esp32_lcd1602_backlight': {
+        const addr = b.fields?.['ADDR'] ? String(b.fields['ADDR']) : '0x27';
+        addI2cModule(
+          'lcd1602_i2c',
+          type,
+          'LCD 1602 I2C',
+          addr,
+          L(
+            'Màn hình LCD 1602 (16×2) I2C dùng nguồn 5V để chữ hiển thị rõ nét; vặn biến trở xanh sau mạch PCF8574 nếu chưa thấy chữ.',
+            'LCD 1602 (16×2) I2C backpack typically uses 5V VCC for contrast; adjust blue trimmer pot if blank.',
+          ),
+        );
+        break;
+      }
+
+      case 'esp32_lcd2004_init':
+      case 'esp32_lcd2004_lines':
+      case 'esp32_lcd2004_print':
+      case 'esp32_lcd2004_clear':
+      case 'esp32_lcd2004_backlight': {
+        const addr = b.fields?.['ADDR'] ? String(b.fields['ADDR']) : '0x27';
+        addI2cModule(
+          'lcd2004_i2c',
+          type,
+          'LCD 2004 I2C',
+          addr,
+          L(
+            'Màn hình LCD 2004 (20×4) I2C cần nguồn 5V ổn định; vặn biến trở xanh trên module I2C sau lưng để chỉnh độ tương phản.',
+            'LCD 2004 (20×4) I2C requires stable 5V VCC; adjust the blue contrast pot on the PCF8574 backpack.',
+          ),
+        );
+        break;
+      }
+
+      case 'esp32_lcd_scroll':
+      case 'esp32_lcd_cursor': {
+        const is2004 = b.fields?.['MODEL'] === '2004';
+        addI2cModule(
+          is2004 ? 'lcd2004_i2c' : 'lcd1602_i2c',
+          type,
+          is2004 ? 'LCD 2004 I2C' : 'LCD 1602 I2C',
+          '0x27',
+          L('Màn hình ký tự LCD giao tiếp I2C 4 dây (VCC, GND, SDA, SCL).', '4-wire I2C character LCD (VCC, GND, SDA, SCL).'),
+        );
+        break;
+      }
+
       case 'esp32_lcd_init':
       case 'esp32_lcd_print':
       case 'esp32_lcd_clear':

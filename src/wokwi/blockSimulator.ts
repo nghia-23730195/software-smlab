@@ -16,7 +16,7 @@ export interface SimulationCallbacks {
   onPinOutput: (pin: string, dutyPercent: number) => void;
   onServoAngle: (pin: string, angle: number) => void;
   onOledUpdate: (ops: OledDrawOp[], inverted: boolean) => void;
-  onLcdUpdate: (lines: string[], backlight: boolean) => void;
+  onLcdUpdate: (lines: string[], backlight: boolean, target?: '1602' | '2004' | 'any') => void;
   onSerialPrint: (line: string) => void;
   /** Called right before a statement block runs, and with null once the program ends. */
   onBlockStart?: (blockId: string | null) => void;
@@ -101,6 +101,10 @@ export class BlocklyCircuitSimulator {
     let lcdRows = 2;
     let lcdLines = [' '.repeat(16), ' '.repeat(16)];
     let lcdBacklight = true;
+    let lcd1602Lines = [' '.repeat(16), ' '.repeat(16)];
+    let lcd1602Backlight = true;
+    let lcd2004Lines = [' '.repeat(20), ' '.repeat(20), ' '.repeat(20), ' '.repeat(20)];
+    let lcd2004Backlight = true;
     let stepBudget = 0;
     let callDepth = 0;
     let returnValue: number | string | boolean = 0;
@@ -592,7 +596,85 @@ export class BlocklyCircuitSimulator {
             const existing = (lcdLines[row] ?? '').padEnd(lcdCols, ' ');
             const updated = (existing.slice(0, col) + text + existing.slice(col + text.length)).slice(0, lcdCols);
             lcdLines = lcdLines.map((l, idx) => (idx === row ? updated : l));
-            cb.onLcdUpdate(lcdLines, lcdBacklight);
+            cb.onLcdUpdate(lcdLines, lcdBacklight, 'any');
+            break;
+          }
+
+          // Dedicated LCD 1602 I2C (16x2)
+          case 'esp32_lcd1602_init':
+          case 'esp32_lcd1602_clear':
+            lcd1602Lines = [' '.repeat(16), ' '.repeat(16)];
+            cb.onLcdUpdate(lcd1602Lines, lcd1602Backlight, '1602');
+            break;
+
+          case 'esp32_lcd1602_backlight':
+            lcd1602Backlight = f('STATE', '1') === '1';
+            cb.onLcdUpdate(lcd1602Lines, lcd1602Backlight, '1602');
+            break;
+
+          case 'esp32_lcd1602_lines': {
+            const l1 = String(await evalValue(getInputNode(cur, 'LINE1'))).padEnd(16, ' ').slice(0, 16);
+            const l2 = String(await evalValue(getInputNode(cur, 'LINE2'))).padEnd(16, ' ').slice(0, 16);
+            lcd1602Lines = [l1, l2];
+            cb.onLcdUpdate(lcd1602Lines, lcd1602Backlight, '1602');
+            break;
+          }
+
+          case 'esp32_lcd1602_print': {
+            const text = String(await evalValue(getInputNode(cur, 'TEXT')));
+            const row = Math.max(0, Math.min(1, Number(f('ROW', '0'))));
+            const col = Math.max(0, Math.min(15, Math.floor(Number(await evalValue(getInputNode(cur, 'COL'))))));
+            const existing = (lcd1602Lines[row] ?? '').padEnd(16, ' ');
+            const updated = (existing.slice(0, col) + text + existing.slice(col + text.length)).slice(0, 16);
+            lcd1602Lines = lcd1602Lines.map((l, idx) => (idx === row ? updated : l));
+            cb.onLcdUpdate(lcd1602Lines, lcd1602Backlight, '1602');
+            break;
+          }
+
+          // Dedicated LCD 2004 I2C (20x4)
+          case 'esp32_lcd2004_init':
+          case 'esp32_lcd2004_clear':
+            lcd2004Lines = [' '.repeat(20), ' '.repeat(20), ' '.repeat(20), ' '.repeat(20)];
+            cb.onLcdUpdate(lcd2004Lines, lcd2004Backlight, '2004');
+            break;
+
+          case 'esp32_lcd2004_backlight':
+            lcd2004Backlight = f('STATE', '1') === '1';
+            cb.onLcdUpdate(lcd2004Lines, lcd2004Backlight, '2004');
+            break;
+
+          case 'esp32_lcd2004_lines': {
+            const l1 = String(await evalValue(getInputNode(cur, 'LINE1'))).padEnd(20, ' ').slice(0, 20);
+            const l2 = String(await evalValue(getInputNode(cur, 'LINE2'))).padEnd(20, ' ').slice(0, 20);
+            const l3 = String(await evalValue(getInputNode(cur, 'LINE3'))).padEnd(20, ' ').slice(0, 20);
+            const l4 = String(await evalValue(getInputNode(cur, 'LINE4'))).padEnd(20, ' ').slice(0, 20);
+            lcd2004Lines = [l1, l2, l3, l4];
+            cb.onLcdUpdate(lcd2004Lines, lcd2004Backlight, '2004');
+            break;
+          }
+
+          case 'esp32_lcd2004_print': {
+            const text = String(await evalValue(getInputNode(cur, 'TEXT')));
+            const row = Math.max(0, Math.min(3, Number(f('ROW', '0'))));
+            const col = Math.max(0, Math.min(19, Math.floor(Number(await evalValue(getInputNode(cur, 'COL'))))));
+            const existing = (lcd2004Lines[row] ?? '').padEnd(20, ' ');
+            const updated = (existing.slice(0, col) + text + existing.slice(col + text.length)).slice(0, 20);
+            lcd2004Lines = lcd2004Lines.map((l, idx) => (idx === row ? updated : l));
+            cb.onLcdUpdate(lcd2004Lines, lcd2004Backlight, '2004');
+            break;
+          }
+
+          case 'esp32_lcd_scroll': {
+            const is2004 = f('MODEL', '1602') === '2004';
+            const left = f('DIR', 'LEFT') === 'LEFT';
+            const rot = (s: string) => (left ? s.slice(1) + s[0] : s[s.length - 1] + s.slice(0, -1));
+            if (is2004) {
+              lcd2004Lines = lcd2004Lines.map((l) => rot(l.padEnd(20, ' ')));
+              cb.onLcdUpdate(lcd2004Lines, lcd2004Backlight, '2004');
+            } else {
+              lcd1602Lines = lcd1602Lines.map((l) => rot(l.padEnd(16, ' ')));
+              cb.onLcdUpdate(lcd1602Lines, lcd1602Backlight, '1602');
+            }
             break;
           }
 

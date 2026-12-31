@@ -686,10 +686,12 @@ export function WokwiWorkbench({
           }
         },
         onOledUpdate: paintOledDisplay,
-        onLcdUpdate: (lines, backlight) => {
+        onLcdUpdate: (lines, backlight, target = 'any') => {
           domRefs.current.forEach((el) => {
             const tag = el.tagName.toLowerCase();
-            if (tag === 'wokwi-lcd1602' || tag === 'wokwi-lcd2004') {
+            const match1602 = tag === 'wokwi-lcd1602' && (target === 'any' || target === '1602');
+            const match2004 = tag === 'wokwi-lcd2004' && (target === 'any' || target === '2004');
+            if (match1602 || match2004) {
               el.backlight = backlight;
               el.text = lines.join('\n');
             }

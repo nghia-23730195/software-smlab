@@ -216,6 +216,24 @@ export function getStemToolbox(lang: Language): StemToolbox {
           { kind: 'block', type: 'esp32_tm1650_clear' },
           {
             kind: 'block',
+            type: 'esp32_lcd1602_lines',
+            inputs: {
+              LINE1: { shadow: { type: 'text', fields: { TEXT: 'LCD 1602 I2C' } } },
+              LINE2: { shadow: { type: 'text', fields: { TEXT: 'software.smlab' } } },
+            },
+          },
+          {
+            kind: 'block',
+            type: 'esp32_lcd2004_lines',
+            inputs: {
+              LINE1: { shadow: { type: 'text', fields: { TEXT: '=== LCD 2004 I2C ===' } } },
+              LINE2: { shadow: { type: 'text', fields: { TEXT: 'Nhiet do: 26.5 C' } } },
+              LINE3: { shadow: { type: 'text', fields: { TEXT: 'Do am:    65.0 %' } } },
+              LINE4: { shadow: { type: 'text', fields: { TEXT: 'software.smlab' } } },
+            },
+          },
+          {
+            kind: 'block',
             type: 'esp32_lcd128x32_text',
             inputs: {
               TEXT: { shadow: { type: 'text', fields: { TEXT: 'SMLAB 128x32' } } },
@@ -271,7 +289,103 @@ export function getStemToolbox(lang: Language): StemToolbox {
       },
       { kind: 'sep' },
       // =====================================================================
-      // Dedicated Displays, Extended Industrial Sensors & Core MCU I/O
+      // Dedicated OLED & LCD 1602 / 2004 I2C Displays (placed prominently above specialized sensors)
+      // =====================================================================
+      {
+        kind: 'category',
+        toolboxitemid: 'oled',
+        name: tb.oled,
+        categorystyle: 'oled_category',
+        contents: [
+          { kind: 'block', type: 'esp32_oled_init' },
+          {
+            kind: 'block',
+            type: 'esp32_oled_text',
+            inputs: {
+              TEXT: { shadow: { type: 'text', fields: { TEXT: 'software.smlab' } } },
+              X: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+              Y: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+            },
+          },
+          {
+            kind: 'block',
+            type: 'esp32_oled_shape',
+            inputs: {
+              X1: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+              Y1: { shadow: { type: 'math_number', fields: { NUM: 16 } } },
+              X2: { shadow: { type: 'math_number', fields: { NUM: 120 } } },
+              Y2: { shadow: { type: 'math_number', fields: { NUM: 20 } } },
+            },
+          },
+          { kind: 'block', type: 'esp32_oled_clear' },
+          { kind: 'block', type: 'esp32_oled_invert' },
+        ],
+      },
+      {
+        kind: 'category',
+        toolboxitemid: 'lcd',
+        name: tb.lcd,
+        categorystyle: 'lcd_category',
+        contents: [
+          { kind: 'block', type: 'esp32_lcd1602_init' },
+          {
+            kind: 'block',
+            type: 'esp32_lcd1602_lines',
+            inputs: {
+              LINE1: { shadow: { type: 'text', fields: { TEXT: 'Xin chao SMLAB!' } } },
+              LINE2: { shadow: { type: 'text', fields: { TEXT: 'LCD 1602 I2C' } } },
+            },
+          },
+          {
+            kind: 'block',
+            type: 'esp32_lcd1602_print',
+            inputs: {
+              TEXT: { shadow: { type: 'text', fields: { TEXT: 'ESP32' } } },
+              COL: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+            },
+          },
+          { kind: 'block', type: 'esp32_lcd1602_backlight' },
+          { kind: 'block', type: 'esp32_lcd1602_clear' },
+          { kind: 'block', type: 'esp32_lcd2004_init' },
+          {
+            kind: 'block',
+            type: 'esp32_lcd2004_lines',
+            inputs: {
+              LINE1: { shadow: { type: 'text', fields: { TEXT: '=== SMLAB SYSTEM ===' } } },
+              LINE2: { shadow: { type: 'text', fields: { TEXT: 'Nhiet do: 26.5 C' } } },
+              LINE3: { shadow: { type: 'text', fields: { TEXT: 'Do am:    65.0 %' } } },
+              LINE4: { shadow: { type: 'text', fields: { TEXT: 'Trang thai: OK' } } },
+            },
+          },
+          {
+            kind: 'block',
+            type: 'esp32_lcd2004_print',
+            inputs: {
+              TEXT: { shadow: { type: 'text', fields: { TEXT: '20x4 I2C' } } },
+              COL: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+            },
+          },
+          { kind: 'block', type: 'esp32_lcd2004_backlight' },
+          { kind: 'block', type: 'esp32_lcd2004_clear' },
+          { kind: 'block', type: 'esp32_lcd_scroll' },
+          { kind: 'block', type: 'esp32_lcd_cursor' },
+          { kind: 'block', type: 'esp32_lcd_init' },
+          {
+            kind: 'block',
+            type: 'esp32_lcd_print',
+            inputs: {
+              TEXT: { shadow: { type: 'text', fields: { TEXT: 'Xin chao!' } } },
+              ROW: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+              COL: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+            },
+          },
+          { kind: 'block', type: 'esp32_lcd_clear' },
+          { kind: 'block', type: 'esp32_lcd_backlight' },
+        ],
+      },
+      { kind: 'sep' },
+      // =====================================================================
+      // 5 Specialized Pro Sensor Categories
       // =====================================================================
       {
         kind: 'category',
@@ -367,56 +481,6 @@ export function getStemToolbox(lang: Language): StemToolbox {
         ],
       },
       { kind: 'sep' },
-      {
-        kind: 'category',
-        toolboxitemid: 'oled',
-        name: tb.oled,
-        categorystyle: 'oled_category',
-        contents: [
-          { kind: 'block', type: 'esp32_oled_init' },
-          {
-            kind: 'block',
-            type: 'esp32_oled_text',
-            inputs: {
-              TEXT: { shadow: { type: 'text', fields: { TEXT: 'software.smlab' } } },
-              X: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
-              Y: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
-            },
-          },
-          {
-            kind: 'block',
-            type: 'esp32_oled_shape',
-            inputs: {
-              X1: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
-              Y1: { shadow: { type: 'math_number', fields: { NUM: 16 } } },
-              X2: { shadow: { type: 'math_number', fields: { NUM: 120 } } },
-              Y2: { shadow: { type: 'math_number', fields: { NUM: 20 } } },
-            },
-          },
-          { kind: 'block', type: 'esp32_oled_clear' },
-          { kind: 'block', type: 'esp32_oled_invert' },
-        ],
-      },
-      {
-        kind: 'category',
-        toolboxitemid: 'lcd',
-        name: tb.lcd,
-        categorystyle: 'lcd_category',
-        contents: [
-          { kind: 'block', type: 'esp32_lcd_init' },
-          {
-            kind: 'block',
-            type: 'esp32_lcd_print',
-            inputs: {
-              TEXT: { shadow: { type: 'text', fields: { TEXT: 'Xin chao!' } } },
-              ROW: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
-              COL: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
-            },
-          },
-          { kind: 'block', type: 'esp32_lcd_clear' },
-          { kind: 'block', type: 'esp32_lcd_backlight' },
-        ],
-      },
       {
         kind: 'category',
         toolboxitemid: 'gpio',

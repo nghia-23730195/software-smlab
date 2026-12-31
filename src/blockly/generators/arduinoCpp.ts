@@ -471,6 +471,110 @@ function registerArduinoBlocks(): void {
     return block.getFieldValue('STATE') === '1' ? 'lcd.backlight();\n' : 'lcd.noBacklight();\n';
   };
 
+  const ensureArduinoLcd1602 = (addr = '0x27') => {
+    arduinoGen.addInclude('wire', '#include <Wire.h>');
+    arduinoGen.addInclude('lcd_i2c', '#include <LiquidCrystal_I2C.h>');
+    arduinoGen.addGlobal('lcd1602_obj', `LiquidCrystal_I2C lcd1602(${addr}, 16, 2);`);
+    arduinoGen.addGlobal(
+      'helper_lcd_pad',
+      'void lcdPrintPadded(LiquidCrystal_I2C &d, int cols, int row, String s) { while ((int)s.length() < cols) s += " "; d.setCursor(0, row); d.print(s.substring(0, cols)); }',
+    );
+    arduinoGen.addSetup('lcd1602_init', 'lcd1602.init(); lcd1602.backlight();');
+  };
+
+  const ensureArduinoLcd2004 = (addr = '0x27') => {
+    arduinoGen.addInclude('wire', '#include <Wire.h>');
+    arduinoGen.addInclude('lcd_i2c', '#include <LiquidCrystal_I2C.h>');
+    arduinoGen.addGlobal('lcd2004_obj', `LiquidCrystal_I2C lcd2004(${addr}, 20, 4);`);
+    arduinoGen.addGlobal(
+      'helper_lcd_pad',
+      'void lcdPrintPadded(LiquidCrystal_I2C &d, int cols, int row, String s) { while ((int)s.length() < cols) s += " "; d.setCursor(0, row); d.print(s.substring(0, cols)); }',
+    );
+    arduinoGen.addSetup('lcd2004_init', 'lcd2004.init(); lcd2004.backlight();');
+  };
+
+  arduinoGen.forBlock['esp32_lcd1602_init'] = (block) => {
+    ensureArduinoLcd1602(block.getFieldValue('ADDR'));
+    return '';
+  };
+
+  arduinoGen.forBlock['esp32_lcd1602_lines'] = (block) => {
+    ensureArduinoLcd1602(block.getFieldValue('ADDR'));
+    const l1 = arduinoGen.valueToCode(block, 'LINE1', ORDER_NONE) || '""';
+    const l2 = arduinoGen.valueToCode(block, 'LINE2', ORDER_NONE) || '""';
+    return `lcdPrintPadded(lcd1602, 16, 0, String(${l1})); lcdPrintPadded(lcd1602, 16, 1, String(${l2}));\n`;
+  };
+
+  arduinoGen.forBlock['esp32_lcd1602_print'] = (block) => {
+    ensureArduinoLcd1602();
+    const text = arduinoGen.valueToCode(block, 'TEXT', ORDER_NONE) || '""';
+    const row = block.getFieldValue('ROW') || '0';
+    const col = arduinoGen.valueToCode(block, 'COL', ORDER_NONE) || '0';
+    return `lcd1602.setCursor((int)(${col}), ${row}); lcd1602.print(${text});\n`;
+  };
+
+  arduinoGen.forBlock['esp32_lcd1602_clear'] = () => {
+    ensureArduinoLcd1602();
+    return 'lcd1602.clear();\n';
+  };
+
+  arduinoGen.forBlock['esp32_lcd1602_backlight'] = (block) => {
+    ensureArduinoLcd1602();
+    return block.getFieldValue('STATE') === '1' ? 'lcd1602.backlight();\n' : 'lcd1602.noBacklight();\n';
+  };
+
+  arduinoGen.forBlock['esp32_lcd2004_init'] = (block) => {
+    ensureArduinoLcd2004(block.getFieldValue('ADDR'));
+    return '';
+  };
+
+  arduinoGen.forBlock['esp32_lcd2004_lines'] = (block) => {
+    ensureArduinoLcd2004(block.getFieldValue('ADDR'));
+    const l1 = arduinoGen.valueToCode(block, 'LINE1', ORDER_NONE) || '""';
+    const l2 = arduinoGen.valueToCode(block, 'LINE2', ORDER_NONE) || '""';
+    const l3 = arduinoGen.valueToCode(block, 'LINE3', ORDER_NONE) || '""';
+    const l4 = arduinoGen.valueToCode(block, 'LINE4', ORDER_NONE) || '""';
+    return `lcdPrintPadded(lcd2004, 20, 0, String(${l1})); lcdPrintPadded(lcd2004, 20, 1, String(${l2})); lcdPrintPadded(lcd2004, 20, 2, String(${l3})); lcdPrintPadded(lcd2004, 20, 3, String(${l4}));\n`;
+  };
+
+  arduinoGen.forBlock['esp32_lcd2004_print'] = (block) => {
+    ensureArduinoLcd2004();
+    const text = arduinoGen.valueToCode(block, 'TEXT', ORDER_NONE) || '""';
+    const row = block.getFieldValue('ROW') || '0';
+    const col = arduinoGen.valueToCode(block, 'COL', ORDER_NONE) || '0';
+    return `lcd2004.setCursor((int)(${col}), ${row}); lcd2004.print(${text});\n`;
+  };
+
+  arduinoGen.forBlock['esp32_lcd2004_clear'] = () => {
+    ensureArduinoLcd2004();
+    return 'lcd2004.clear();\n';
+  };
+
+  arduinoGen.forBlock['esp32_lcd2004_backlight'] = (block) => {
+    ensureArduinoLcd2004();
+    return block.getFieldValue('STATE') === '1' ? 'lcd2004.backlight();\n' : 'lcd2004.noBacklight();\n';
+  };
+
+  arduinoGen.forBlock['esp32_lcd_scroll'] = (block) => {
+    const is2004 = block.getFieldValue('MODEL') === '2004';
+    if (is2004) ensureArduinoLcd2004();
+    else ensureArduinoLcd1602();
+    const obj = is2004 ? 'lcd2004' : 'lcd1602';
+    const fn = block.getFieldValue('DIR') === 'LEFT' ? 'scrollDisplayLeft' : 'scrollDisplayRight';
+    return `${obj}.${fn}();\n`;
+  };
+
+  arduinoGen.forBlock['esp32_lcd_cursor'] = (block) => {
+    const is2004 = block.getFieldValue('MODEL') === '2004';
+    if (is2004) ensureArduinoLcd2004();
+    else ensureArduinoLcd1602();
+    const obj = is2004 ? 'lcd2004' : 'lcd1602';
+    const mode = block.getFieldValue('MODE');
+    if (mode === 'BLINK') return `${obj}.cursor(); ${obj}.blink();\n`;
+    if (mode === 'LINE') return `${obj}.noBlink(); ${obj}.cursor();\n`;
+    return `${obj}.noBlink(); ${obj}.noCursor();\n`;
+  };
+
   registerExtraArduinoSensors(arduinoGen);
   registerSensorKit42Arduino(arduinoGen);
   registerAdvancedSensorArduino(arduinoGen);

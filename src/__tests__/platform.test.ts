@@ -579,6 +579,93 @@ describe('OLED SSD1306 & I2C LCD Generators', () => {
     expect(cppCode).toContain('oled.setCursor(');
     expect(cppCode).toContain('lcd.setCursor(');
   });
+
+  it('supports dedicated LCD 1602 I2C (16x2) and LCD 2004 I2C (20x4) multi-line, scroll, cursor, wiring & Wokwi mapping', () => {
+    const state = {
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'esp32_on_start',
+            inputs: {
+              DO: {
+                block: {
+                  type: 'esp32_lcd1602_init',
+                  fields: { ADDR: '0x27' },
+                  next: {
+                    block: {
+                      type: 'esp32_lcd1602_lines',
+                      fields: { ADDR: '0x27' },
+                      inputs: {
+                        LINE1: { shadow: { type: 'text', fields: { TEXT: 'Hello 1602' } } },
+                        LINE2: { shadow: { type: 'text', fields: { TEXT: 'Line 2' } } },
+                      },
+                      next: {
+                        block: {
+                          type: 'esp32_lcd2004_init',
+                          fields: { ADDR: '0x3F' },
+                          next: {
+                            block: {
+                              type: 'esp32_lcd2004_lines',
+                              fields: { ADDR: '0x3F' },
+                              inputs: {
+                                LINE1: { shadow: { type: 'text', fields: { TEXT: 'Row 1' } } },
+                                LINE2: { shadow: { type: 'text', fields: { TEXT: 'Row 2' } } },
+                                LINE3: { shadow: { type: 'text', fields: { TEXT: 'Row 3' } } },
+                                LINE4: { shadow: { type: 'text', fields: { TEXT: 'Row 4' } } },
+                              },
+                              next: {
+                                block: {
+                                  type: 'esp32_lcd_scroll',
+                                  fields: { MODEL: '2004', DIR: 'LEFT' },
+                                  next: {
+                                    block: {
+                                      type: 'esp32_lcd_cursor',
+                                      fields: { MODEL: '1602', MODE: 'BLINK' },
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    const devkit = setActiveBoard('esp32-devkit');
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(state, ws);
+    const py = generateMicroPythonCode(ws, devkit, 'vi');
+    const uno = setActiveBoard('arduino-uno');
+    const cpp = generateBoardCode(ws, uno, 'en');
+    ws.dispose();
+    setActiveBoard('esp32-devkit');
+
+    expect(py).toContain('_LcdI2c(_i2c, 0x27, 16, 2)');
+    expect(py).toContain('_LcdI2c(_i2c, 0x3F, 20, 4)');
+    expect(py).toContain('print_line_padded(3,');
+    expect(py).toContain('.scroll(True)');
+    expect(py).toContain('.cursor_mode("BLINK")');
+
+    expect(cpp).toContain('LiquidCrystal_I2C lcd1602(0x27, 16, 2);');
+    expect(cpp).toContain('LiquidCrystal_I2C lcd2004(0x3F, 20, 4);');
+    expect(cpp).toContain('lcdPrintPadded(lcd2004, 20, 3,');
+    expect(cpp).toContain('lcd2004.scrollDisplayLeft();');
+    expect(cpp).toContain('lcd1602.blink();');
+
+    const mods = extractWiringConnections(state, devkit, 'vi');
+    expect(mods.map((m) => m.id)).toEqual(['lcd1602_i2c', 'lcd2004_i2c']);
+    expect(mapModuleToWokwiTag(mods[0]).tag).toBe('wokwi-lcd1602');
+    expect(mapModuleToWokwiTag(mods[1]).tag).toBe('wokwi-lcd2004');
+  });
 });
 
 describe('Automatic Circuit Wiring Diagram Extractor', () => {

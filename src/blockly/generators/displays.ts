@@ -75,17 +75,34 @@ function ensureLcdDriver(): void {
       '  def backlight(self, on):',
       '    self.bl = 0x08 if on else 0x00',
       '    self.i2c.writeto(self.addr, bytearray([self.bl]))',
+      '  def scroll(self, left=True): self.cmd(0x18 if left else 0x1C)',
+      '  def cursor_mode(self, mode):',
+      '    self.cmd(0x0F if mode == "BLINK" else (0x0E if mode == "LINE" else 0x0C))',
       '  def print_at(self, s, row=0, col=0):',
       '    offs = (0x00, 0x40, self.cols, 0x40 + self.cols)',
       '    r = max(0, min(self.rows - 1, int(row)))',
       '    c = max(0, min(self.cols - 1, int(col)))',
       '    self.cmd(0x80 | (offs[r] + c))',
-      '    for ch in str(s): self._send(ord(ch), 1)',
+      '    for ch in str(s)[:self.cols - c]: self._send(ord(ch), 1)',
+      '  def print_line_padded(self, row, s):',
+      '    txt = str(s)',
+      '    txt = (txt + (" " * self.cols))[:self.cols]',
+      '    self.print_at(txt, row, 0)',
       '_lcd = None',
+      '_lcd1602 = None',
+      '_lcd2004 = None',
       'def _get_lcd():',
       '  global _lcd',
       '  if _lcd is None: _lcd = _LcdI2c(_i2c, 0x27, 16, 2)',
       '  return _lcd',
+      'def _get_lcd1602(addr=0x27):',
+      '  global _lcd1602',
+      '  if _lcd1602 is None or _lcd1602.addr != addr: _lcd1602 = _LcdI2c(_i2c, addr, 16, 2)',
+      '  return _lcd1602',
+      'def _get_lcd2004(addr=0x27):',
+      '  global _lcd2004',
+      '  if _lcd2004 is None or _lcd2004.addr != addr: _lcd2004 = _LcdI2c(_i2c, addr, 20, 4)',
+      '  return _lcd2004',
     ].join('\n'),
   );
 }
@@ -156,5 +173,93 @@ export function registerDisplayGenerators(): void {
     ensureLcdDriver();
     const state = block.getFieldValue('STATE');
     return `_get_lcd().backlight(${state === '1' ? 'True' : 'False'})\n`;
+  };
+
+  // --- Dedicated LCD 1602 I2C (16x2) ---
+  pythonGenerator.forBlock['esp32_lcd1602_init'] = (block) => {
+    ensureLcdDriver();
+    const addr = block.getFieldValue('ADDR');
+    return `_lcd1602 = _LcdI2c(_i2c, ${addr}, 16, 2)\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd1602_lines'] = (block, generator) => {
+    ensureLcdDriver();
+    const addr = block.getFieldValue('ADDR');
+    const l1 = generator.valueToCode(block, 'LINE1', Order.NONE) || '""';
+    const l2 = generator.valueToCode(block, 'LINE2', Order.NONE) || '""';
+    return `_get_lcd1602(${addr}).print_line_padded(0, ${l1})\n_get_lcd1602(${addr}).print_line_padded(1, ${l2})\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd1602_print'] = (block, generator) => {
+    ensureLcdDriver();
+    const text = generator.valueToCode(block, 'TEXT', Order.NONE) || '""';
+    const row = block.getFieldValue('ROW') || '0';
+    const col = generator.valueToCode(block, 'COL', Order.NONE) || '0';
+    return `_get_lcd1602().print_at(${text}, ${row}, ${col})\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd1602_clear'] = () => {
+    ensureLcdDriver();
+    return '_get_lcd1602().clear()\n';
+  };
+
+  pythonGenerator.forBlock['esp32_lcd1602_backlight'] = (block) => {
+    ensureLcdDriver();
+    return `_get_lcd1602().backlight(${block.getFieldValue('STATE') === '1' ? 'True' : 'False'})\n`;
+  };
+
+  // --- Dedicated LCD 2004 I2C (20x4) ---
+  pythonGenerator.forBlock['esp32_lcd2004_init'] = (block) => {
+    ensureLcdDriver();
+    const addr = block.getFieldValue('ADDR');
+    return `_lcd2004 = _LcdI2c(_i2c, ${addr}, 20, 4)\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd2004_lines'] = (block, generator) => {
+    ensureLcdDriver();
+    const addr = block.getFieldValue('ADDR');
+    const l1 = generator.valueToCode(block, 'LINE1', Order.NONE) || '""';
+    const l2 = generator.valueToCode(block, 'LINE2', Order.NONE) || '""';
+    const l3 = generator.valueToCode(block, 'LINE3', Order.NONE) || '""';
+    const l4 = generator.valueToCode(block, 'LINE4', Order.NONE) || '""';
+    return [
+      `_get_lcd2004(${addr}).print_line_padded(0, ${l1})`,
+      `_get_lcd2004(${addr}).print_line_padded(1, ${l2})`,
+      `_get_lcd2004(${addr}).print_line_padded(2, ${l3})`,
+      `_get_lcd2004(${addr}).print_line_padded(3, ${l4})`,
+    ].join('\n') + '\n';
+  };
+
+  pythonGenerator.forBlock['esp32_lcd2004_print'] = (block, generator) => {
+    ensureLcdDriver();
+    const text = generator.valueToCode(block, 'TEXT', Order.NONE) || '""';
+    const row = block.getFieldValue('ROW') || '0';
+    const col = generator.valueToCode(block, 'COL', Order.NONE) || '0';
+    return `_get_lcd2004().print_at(${text}, ${row}, ${col})\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd2004_clear'] = () => {
+    ensureLcdDriver();
+    return '_get_lcd2004().clear()\n';
+  };
+
+  pythonGenerator.forBlock['esp32_lcd2004_backlight'] = (block) => {
+    ensureLcdDriver();
+    return `_get_lcd2004().backlight(${block.getFieldValue('STATE') === '1' ? 'True' : 'False'})\n`;
+  };
+
+  // --- Shared LCD Scroll & Cursor ---
+  pythonGenerator.forBlock['esp32_lcd_scroll'] = (block) => {
+    ensureLcdDriver();
+    const getter = block.getFieldValue('MODEL') === '2004' ? '_get_lcd2004()' : '_get_lcd1602()';
+    const left = block.getFieldValue('DIR') === 'LEFT' ? 'True' : 'False';
+    return `${getter}.scroll(${left})\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd_cursor'] = (block) => {
+    ensureLcdDriver();
+    const getter = block.getFieldValue('MODEL') === '2004' ? '_get_lcd2004()' : '_get_lcd1602()';
+    const mode = block.getFieldValue('MODE');
+    return `${getter}.cursor_mode("${mode}")\n`;
   };
 }
