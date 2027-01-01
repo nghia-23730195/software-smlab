@@ -1,3 +1,4 @@
+import { LibraryModal } from '../components/LibraryModal';
 import { ModuleFace } from '../components/ModuleFace';
 import { partPreview } from '../components/partPreview';
 import { createElement } from 'react';
@@ -49,4 +50,17 @@ it('renders every connected module and its pins in the sample and lesson diagram
       for (const pin of module.wires) expect(doc.documentElement.textContent).toContain(pin.mcuPin);
     }
   }
+
+  const modalHtml = renderToStaticMarkup(
+    createElement(LibraryModal, {
+      language: 'vi',
+      board,
+      onInsertBlock: () => {},
+      onLoad: () => {},
+      onAppend: () => {},
+      onClose: () => {},
+    }),
+  );
+  expect(modalHtml).toContain('role="dialog"');
+  expect(modalHtml).toContain('Thư viện STEM');
 });

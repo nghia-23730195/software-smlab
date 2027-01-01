@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBoardById, setActiveBoard, type BoardId } from './boards';
 import { BlocklyWorkspace, type BlocklyWorkspaceHandle } from './components/BlocklyWorkspace';
 import { CodePanel } from './components/CodePanel';
-import { DocsPanel } from './components/DocsPanel';
 import { FirmwareModal } from './components/FirmwareModal';
 import { HeaderBar, type WorkspaceViewMode } from './components/HeaderBar';
+import { LibraryModal } from './components/LibraryModal';
 import { PaneResizer } from './components/PaneResizer';
 import { SerialMonitor } from './components/SerialMonitor';
 import { StatusBar } from './components/StatusBar';
@@ -109,9 +109,10 @@ export function App() {
   const [pythonCode, setPythonCode] = useState<string>('');
   const [currentWorkspaceState, setCurrentWorkspaceState] =
     useState<Record<string, unknown>>(initialWorkspaceState);
-  const [rightPanelTab, setRightPanelTab] = useState<'docs' | 'code' | 'wiring' | null>(() =>
+  const [rightPanelTab, setRightPanelTab] = useState<'code' | 'wiring' | null>(() =>
     typeof window !== 'undefined' && window.innerWidth < 1100 ? null : 'code',
   );
+  const [showLibraryModal, setShowLibraryModal] = useState<boolean>(false);
   const [lessonId, setLessonId] = useState<string | null>(null);
   /** Counts opened programs, so the sandbox knows when the circuit was replaced. */
   const [programKey, setProgramKey] = useState<number>(0);
@@ -497,10 +498,10 @@ export function App() {
         webSerialSupported={webSerialSupported}
         showCodePanel={rightPanelTab === 'code'}
         showWiringPanel={rightPanelTab === 'wiring'}
-        showDocsPanel={rightPanelTab === 'docs'}
+        showDocsPanel={showLibraryModal}
         showSerialMonitor={showSerialMonitor}
         onToggleCodePanel={() => setRightPanelTab((cur) => (cur === 'code' ? null : 'code'))}
-        onToggleDocsPanel={() => setRightPanelTab((cur) => (cur === 'docs' ? null : 'docs'))}
+        onToggleDocsPanel={() => setShowLibraryModal((v) => !v)}
         onToggleWiringPanel={() => setRightPanelTab((cur) => (cur === 'wiring' ? null : 'wiring'))}
         onToggleSerialMonitor={() => setShowSerialMonitor((v) => !v)}
         onConnectToggle={handleConnectToggle}
@@ -643,36 +644,25 @@ export function App() {
               <div className="flex h-8 shrink-0 items-stretch border-b border-l border-[#E2E5E0] bg-[#F5F6F4] text-xs font-medium">
                 <button
                   type="button"
-                  onClick={() => setRightPanelTab('docs')}
-                  className={`flex-1 border-r border-[#E2E5E0] px-1.5 whitespace-nowrap transition ${
-                    rightPanelTab === 'docs'
-                      ? 'bg-white font-semibold text-[#0F766E]'
-                      : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
-                  }`}
-                >
-                  {t.docs.tab}
-                </button>
-                <button
-                  type="button"
                   onClick={() => setRightPanelTab('code')}
-                  className={`flex-1 border-r border-[#E2E5E0] px-1.5 whitespace-nowrap transition ${
+                  className={`flex-1 border-r border-[#E2E5E0] px-2 whitespace-nowrap transition ${
                     rightPanelTab === 'code'
                       ? 'bg-white font-semibold text-[#141615]'
                       : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
                   }`}
                 >
-                  {board.codeTarget === 'arduino-cpp' ? 'Code C++' : 'Code Python'}
+                  {board.codeTarget === 'arduino-cpp' ? 'Code C++ (.ino)' : 'Code Python (.py)'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRightPanelTab('wiring')}
-                  className={`flex-1 border-r border-[#E2E5E0] px-1.5 whitespace-nowrap transition ${
+                  className={`flex-1 border-r border-[#E2E5E0] px-2 whitespace-nowrap transition ${
                     rightPanelTab === 'wiring'
                       ? 'bg-white font-semibold text-[#0F766E]'
                       : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
                   }`}
                 >
-                  {language === 'en' ? 'Wiring' : 'Sơ đồ dây'}
+                  {language === 'en' ? 'Wiring Diagram' : 'Sơ đồ nối dây'}
                 </button>
                 <button
                   type="button"
@@ -685,30 +675,7 @@ export function App() {
               </div>
 
               <div className="min-h-0 flex-1">
-                {rightPanelTab === 'docs' ? (
-                  <DocsPanel
-                    language={language}
-                    board={board}
-                    lessonId={lessonId}
-                    onOpenLesson={setLessonId}
-                    onInsertBlock={(block) => {
-                      try {
-                        workspaceRef.current?.insertBlock(block);
-                        if (viewMode === 'wokwi') setViewMode('split');
-                        showToast(
-                          'success',
-                          language === 'vi'
-                            ? 'Đã thêm khối vào vùng lập trình.'
-                            : 'Block added to the workspace.',
-                        );
-                      } catch {
-                        showToast('error', t.editor.loadError);
-                      }
-                    }}
-                    onLoad={(lesson) => putLessonOnSandbox(lesson, 'replace')}
-                    onAppend={(lesson) => putLessonOnSandbox(lesson, 'append')}
-                  />
-                ) : rightPanelTab === 'code' ? (
+                {rightPanelTab === 'code' ? (
                   <CodePanel language={language} code={pythonCode} board={board} />
                 ) : (
                   <WiringPanel
@@ -790,6 +757,32 @@ export function App() {
       />
 
       {/* Modals */}
+      {showLibraryModal && (
+        <LibraryModal
+          language={language}
+          board={board}
+          initialLessonId={lessonId}
+          onSelectLessonId={setLessonId}
+          onInsertBlock={(block) => {
+            try {
+              workspaceRef.current?.insertBlock(block);
+              if (viewMode === 'wokwi') setViewMode('split');
+              showToast(
+                'success',
+                language === 'vi'
+                  ? 'Đã thêm khối vào vùng lập trình.'
+                  : 'Block added to the workspace.',
+              );
+            } catch {
+              showToast('error', t.editor.loadError);
+            }
+          }}
+          onLoad={(lesson) => putLessonOnSandbox(lesson, 'replace')}
+          onAppend={(lesson) => putLessonOnSandbox(lesson, 'append')}
+          onClose={() => setShowLibraryModal(false)}
+        />
+      )}
+
       {showFirmwareModal && (
         <FirmwareModal
           language={language}
