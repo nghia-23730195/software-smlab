@@ -1,9 +1,11 @@
+import spiDisplayDriver from './spiDisplay.py?raw';
+import { SPI_SIGNALS } from '../../boards/spiDisplays';
 import { Order, pythonGenerator } from 'blockly/python';
 import { formatMicroPythonPin, getActiveBoard } from '../../boards';
 
-function addDef(name: string, code: string): void {
+function addDef(name: string, code: string, replace = false): void {
   const defs = (pythonGenerator as unknown as { definitions_: Record<string, string> }).definitions_;
-  if (defs && !defs[name]) {
+  if (defs && (replace || !defs[name])) {
     defs[name] = code;
   }
 }
@@ -14,8 +16,28 @@ function ensureI2c(): void {
   addDef('import_softi2c', 'from machine import SoftI2C');
   addDef(
     'i2c_default',
-    `_i2c = SoftI2C(scl=Pin(${formatMicroPythonPin(board.defaultI2c.scl)}), sda=Pin(${formatMicroPythonPin(board.defaultI2c.sda)}), freq=400000)`,
+    `_i2c = SoftI2C(scl=Pin(${formatMicroPythonPin(board.defaultI2c.scl)}), sda=Pin(${formatMicroPythonPin(board.defaultI2c.sda)}), freq=100000)`,
+    true,
   );
+  addDef('import_time', 'import time');
+  addDef('display_bus', [
+    'def _probe_display(i2c, addr, model):',
+    '  time.sleep_ms(50)',
+    '  for attempt in range(2):',
+    '    try:',
+    '      devices = i2c.scan()',
+    '    except OSError as err:',
+    '      if attempt: raise OSError("%s %s: I2C scan failed: %s" % (model, hex(addr), err))',
+    '    else:',
+    '      if addr in devices: return',
+    '      if attempt: raise OSError("%s %s: no response. I2C scan: %s" % (model, hex(addr), [hex(a) for a in devices]))',
+    '    time.sleep_ms(100)',
+    'def _display_write(i2c, addr, data):',
+    '  try:',
+    '    i2c.writeto(addr, data)',
+    '  except OSError as err:',
+    '    raise OSError("I2C write to %s failed: %s" % (hex(addr), err))',
+  ].join('\n'));
 }
 
 function ensureOledDriver(): void {
@@ -27,13 +49,14 @@ function ensureOledDriver(): void {
       'class _SSD1306:',
       '  def __init__(self, w, h, i2c, addr=0x3C):',
       '    self.w, self.h, self.i2c, self.addr = w, h, i2c, addr',
+      '    _probe_display(i2c, addr, "SSD1306")',
       '    self.pages = h // 8',
       '    self.buf = bytearray(self.pages * w)',
       '    self.fb = framebuf.FrameBuffer(self.buf, w, h, framebuf.MONO_VLSB)',
-      '    for c in (0xAE, 0x20, 0x00, 0x40, 0xA1, 0xC8, 0xDA, 0x02 if h == 32 else 0x12, 0x81, 0xCF, 0xA4, 0xA6, 0xD5, 0x80, 0x8D, 0x14, 0xAF):',
+      '    for c in (0xAE, 0xA8, h - 1, 0xD3, 0x00, 0x20, 0x00, 0x40, 0xA1, 0xC8, 0xDA, 0x02 if h == 32 else 0x12, 0x81, 0xCF, 0xA4, 0xA6, 0xD5, 0x80, 0x8D, 0x14, 0xAF):',
       '      self.cmd(c)',
       '    self.fill(0); self.show()',
-      '  def cmd(self, c): self.i2c.writeto(self.addr, bytearray([0x80, c]))',
+      '  def cmd(self, c): _display_write(self.i2c, self.addr, bytearray([0x80, c]))',
       '  def fill(self, c): self.fb.fill(c)',
       '  def text(self, s, x, y, c=1): self.fb.text(str(s), int(x), int(y), c)',
       '  def line(self, x1, y1, x2, y2, c=1): self.fb.line(int(x1), int(y1), int(x2), int(y2), c)',
@@ -42,7 +65,7 @@ function ensureOledDriver(): void {
       '  def invert(self, v): self.cmd(0xA7 if v else 0xA6)',
       '  def show(self):',
       '    for c in (0x21, 0, self.w - 1, 0x22, 0, self.pages - 1): self.cmd(c)',
-      '    self.i2c.writeto(self.addr, b"\\x40" + self.buf)',
+      '    _display_write(self.i2c, self.addr, b"\\x40" + self.buf)',
       '_oled = None',
       'def _get_oled():',
       '  global _oled',
@@ -61,20 +84,20 @@ function ensureLcdDriver(): void {
       'class _LcdI2c:',
       '  def __init__(self, i2c, addr=0x27, cols=16, rows=2):',
       '    self.i2c, self.addr, self.cols, self.rows, self.bl = i2c, addr, cols, rows, 0x08',
-      '    time.sleep_ms(20)',
+      '    _probe_display(i2c, addr, "LCD")',
       '    for v in (0x30, 0x30, 0x30, 0x20): self._w4(v); time.sleep_ms(5)',
       '    for c in (0x28, 0x0C, 0x06, 0x01): self.cmd(c)',
       '    time.sleep_ms(2)',
       '  def _w4(self, d):',
-      '    self.i2c.writeto(self.addr, bytearray([d | self.bl | 0x04]))',
-      '    self.i2c.writeto(self.addr, bytearray([(d | self.bl) & ~0x04]))',
+      '    _display_write(self.i2c, self.addr, bytearray([d | self.bl | 0x04]))',
+      '    _display_write(self.i2c, self.addr, bytearray([(d | self.bl) & ~0x04]))',
       '  def _send(self, v, mode):',
       '    self._w4((v & 0xF0) | mode); self._w4(((v << 4) & 0xF0) | mode)',
       '  def cmd(self, c): self._send(c, 0)',
       '  def clear(self): self.cmd(0x01); time.sleep_ms(2)',
       '  def backlight(self, on):',
       '    self.bl = 0x08 if on else 0x00',
-      '    self.i2c.writeto(self.addr, bytearray([self.bl]))',
+      '    _display_write(self.i2c, self.addr, bytearray([self.bl]))',
       '  def scroll(self, left=True): self.cmd(0x18 if left else 0x1C)',
       '  def cursor_mode(self, mode):',
       '    self.cmd(0x0F if mode == "BLINK" else (0x0E if mode == "LINE" else 0x0C))',
@@ -95,12 +118,14 @@ function ensureLcdDriver(): void {
       '  global _lcd',
       '  if _lcd is None: _lcd = _LcdI2c(_i2c, 0x27, 16, 2)',
       '  return _lcd',
-      'def _get_lcd1602(addr=0x27):',
+      'def _get_lcd1602(addr=None):',
       '  global _lcd1602',
+      '  if addr is None: addr = _lcd1602.addr if _lcd1602 is not None else 0x27',
       '  if _lcd1602 is None or _lcd1602.addr != addr: _lcd1602 = _LcdI2c(_i2c, addr, 16, 2)',
       '  return _lcd1602',
-      'def _get_lcd2004(addr=0x27):',
+      'def _get_lcd2004(addr=None):',
       '  global _lcd2004',
+      '  if addr is None: addr = _lcd2004.addr if _lcd2004 is not None else 0x27',
       '  if _lcd2004 is None or _lcd2004.addr != addr: _lcd2004 = _LcdI2c(_i2c, addr, 20, 4)',
       '  return _lcd2004',
     ].join('\n'),
@@ -108,6 +133,17 @@ function ensureLcdDriver(): void {
 }
 
 export function registerDisplayGenerators(): void {
+  pythonGenerator.forBlock['esp32_spi_display_text'] = (block, generator) => {
+    const model = block.getFieldValue('MODEL');
+    const pins = SPI_SIGNALS.map(name => block.getFieldValue(name));
+    const id = `_screen_${model}_${pins.join('_')}`;
+    addDef('import_pin', 'from machine import Pin');
+    addDef('import_time', 'import time');
+    addDef('import_framebuf', 'import framebuf');
+    addDef('driver_spi_text', spiDisplayDriver);
+    addDef(id, `${id} = _SpiTextDisplay("${model}", ${pins.map(formatMicroPythonPin).join(', ')})`);
+    return `${id}.text(${generator.valueToCode(block, 'TEXT', Order.NONE) || '""'})\n`;
+  };
   // --- OLED SSD1306 ---
   pythonGenerator.forBlock['esp32_oled_init'] = (block) => {
     ensureOledDriver();

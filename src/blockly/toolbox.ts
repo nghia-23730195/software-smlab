@@ -298,6 +298,7 @@ export function getStemToolbox(lang: Language): StemToolbox {
         categorystyle: 'oled_category',
         contents: [
           { kind: 'block', type: 'esp32_oled_init' },
+          { kind: 'block', type: 'esp32_spi_display_text', inputs: { TEXT: { shadow: { type: 'text', fields: { TEXT: 'SMLab' } } } } },
           {
             kind: 'block',
             type: 'esp32_oled_text',

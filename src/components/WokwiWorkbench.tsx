@@ -1,3 +1,7 @@
+import { CustomBreakoutSvgContent } from './CustomBreakoutSvg';
+import type { ConnectedModule } from '../wiring/extractConnections';
+import { routeJumper, type Body } from '../wokwi/routeJumper';
+import { getCustomBreakoutGeometry, getWokwiGeometry } from '../wokwi/wokwiGeometry';
 import '@wokwi/elements';
 import type { ElementPin } from '@wokwi/elements';
 import {
@@ -52,35 +56,6 @@ const WIRE_PALETTE = [
   { name: 'Cyan', hex: '#06B6D4' },
 ];
 
-function buildOrthogonalWirePath(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  laneIdx: number,
-): string {
-  const offset = ((laneIdx % 7) - 3) * 6;
-  const midX = (x1 + x2) / 2 + offset;
-  const dx = midX - x1;
-  const dy = y2 - y1;
-  if (Math.abs(dx) < 12 || Math.abs(dy) < 12) {
-    return `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
-  }
-  const r = Math.min(8, Math.abs(dx) / 2, Math.abs(dy) / 2);
-  const sx = dx > 0 ? 1 : -1;
-  const sy = dy > 0 ? 1 : -1;
-  const sx2 = x2 - midX >= 0 ? 1 : -1;
-
-  return [
-    `M ${x1} ${y1}`,
-    `L ${midX - sx * r} ${y1}`,
-    `Q ${midX} ${y1} ${midX} ${y1 + sy * r}`,
-    `L ${midX} ${y2 - sy * r}`,
-    `Q ${midX} ${y2} ${midX + sx2 * r} ${y2}`,
-    `L ${x2} ${y2}`,
-  ].join(' ');
-}
-
 interface WokwiDomElement extends HTMLElement {
   pinInfo?: ElementPin[];
   updateComplete?: Promise<boolean>;
@@ -110,6 +85,7 @@ interface ElementHostProps {
   tag: string;
   attrs?: Record<string, string>;
   isCustomBreakout?: boolean;
+  sourceModule?: ConnectedModule;
   breakoutTitle?: string;
   breakoutPins?: string[];
   activePins?: string[];
@@ -118,36 +94,23 @@ interface ElementHostProps {
   onPotChange?: (val: number) => void;
 }
 
-// Traffic light inputs are named R, Y, G
-const BREAKOUT_LED: Record<string, string> = { R: '#EF4444', Y: '#FACC15', G: '#22C55E' };
-
 function CustomBreakoutPcb({
   partId,
   title,
+  sourceModule,
   pins,
   activePins,
   onReady,
 }: {
   partId: string;
   title: string;
+  sourceModule?: ConnectedModule;
   pins: string[];
   /** Pins that the running program currently drives. */
   activePins?: string[];
   onReady: (partId: string, el: null, pinInfo: ElementPin[]) => void;
 }) {
-  const width = Math.max(116, pins.length * 22 + 24);
-  const height = 74;
-
-  const pinInfo = useMemo<ElementPin[]>(
-    () =>
-      pins.map((name, idx) => ({
-        name,
-        x: 18 + idx * 22,
-        y: height - 8,
-        signals: [],
-      })),
-    [pins, height],
-  );
+  const { width, height, pinInfo } = useMemo(() => getCustomBreakoutGeometry(pins), [pins]);
 
   useEffect(() => {
     onReady(partId, null, pinInfo);
@@ -155,39 +118,12 @@ function CustomBreakoutPcb({
 
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block select-none">
-      <rect x="1" y="1" width={width - 2} height={height - 2} rx="5" fill="#0F4C81" stroke="#1E6BB8" strokeWidth="1.5" />
-      <circle cx="8" cy="8" r="2.8" fill="#1B1E23" stroke="#D4AF37" strokeWidth="1" />
-      <circle cx={width - 8} cy="8" r="2.8" fill="#1B1E23" stroke="#D4AF37" strokeWidth="1" />
-      <rect x={width / 2 - 14} y="22" width="28" height="18" rx="2" fill="#181A1C" stroke="#3F4448" strokeWidth="1" />
-      <text
-        x={width / 2}
-        y="15"
-        textAnchor="middle"
-        fill="#FFFFFF"
-        fontSize="9.5"
-        fontWeight="600"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        {title.length > 16 ? `${title.slice(0, 15)}…` : title}
-      </text>
-      {pinInfo.map((p) => (
-        <g key={p.name}>
-          <text
-            x={p.x}
-            y={p.y - 8}
-            textAnchor="middle"
-            fill="#E2E8F0"
-            fontSize="7.5"
-            fontFamily="JetBrains Mono, monospace"
-          >
-            {p.name.replace(/\s*\(.*?\)/g, '').slice(0, 4)}
-          </text>
-          {activePins?.includes(p.name) && (
-            <circle cx={p.x} cy={p.y - 24} r="4.5" fill={BREAKOUT_LED[p.name[0]] ?? '#4ADE80'} />
-          )}
-          <rect x={p.x - 3.2} y={p.y - 3.2} width="6.4" height="6.4" rx="1" fill="#EAB308" stroke="#FEF08A" strokeWidth="0.7" />
-        </g>
-      ))}
+      <CustomBreakoutSvgContent
+        title={title}
+        sourceModule={sourceModule}
+        pins={pins}
+        activePins={activePins}
+      />
     </svg>
   );
 }
@@ -197,6 +133,7 @@ function WokwiElementHost({
   tag,
   attrs,
   isCustomBreakout,
+  sourceModule,
   breakoutTitle,
   breakoutPins,
   activePins,
@@ -276,6 +213,7 @@ function WokwiElementHost({
     return (
       <CustomBreakoutPcb
         partId={partId}
+        sourceModule={sourceModule}
         title={breakoutTitle ?? 'Sensor'}
         pins={breakoutPins ?? ['VCC', 'GND', 'SIG']}
         activePins={activePins}
@@ -360,9 +298,11 @@ export function WokwiWorkbench({
     [workspaceState, board, language],
   );
 
+  const minSlotX = useMemo(() => Math.max(205, 32 + getWokwiGeometry(mcuTag).width + 64), [mcuTag]);
+
   useEffect(() => {
-    setAutoParts(buildAutoLayoutParts(extractedModules, partPositionsRef.current));
-  }, [extractedModules]);
+    setAutoParts(buildAutoLayoutParts(extractedModules, partPositionsRef.current, minSlotX));
+  }, [extractedModules, minSlotX]);
 
   // Simulation elapsed timer
   useEffect(() => {
@@ -383,10 +323,16 @@ export function WokwiWorkbench({
     };
   }, []);
 
+  const [bodySizes, setBodySizes] = useState<Record<string, { width: number; height: number }>>({});
   const handleElementReady = useCallback(
     (partId: string, el: WokwiDomElement | null, pins: ElementPin[]) => {
       if (el) {
         domRefs.current.set(partId, el);
+        const svgs = el.shadowRoot?.querySelectorAll('svg');
+        const svg = svgs && svgs.length > 0 ? svgs[svgs.length - 1] : null;
+        const width = svg?.width.baseVal.value || el.offsetWidth;
+        const height = svg?.height.baseVal.value || el.offsetHeight;
+        setBodySizes(prev => ({ ...prev, [partId]: { width, height } }));
       } else {
         domRefs.current.delete(partId);
       }
@@ -599,7 +545,7 @@ export function WokwiWorkbench({
   const handleResetLayout = () => {
     partPositionsRef.current.clear();
     setMcuPos({ x: 32, y: 40 });
-    setAutoParts(buildAutoLayoutParts(extractedModules));
+    setAutoParts(buildAutoLayoutParts(extractedModules, undefined, minSlotX));
     setTimeout(() => fitToContainer(), 20);
   };
 
@@ -812,7 +758,27 @@ export function WokwiWorkbench({
     });
   };
 
-  let wireLane = 0;
+  const paths = useMemo(() => {
+    const bodies = new Map<string, Body>();
+    for (const part of [{ id: '__mcu__', ...mcuPos, tag: mcuTag }, ...allParts]) {
+      const pins = pinRegistry[part.id] ?? [];
+      const size = bodySizes[part.id];
+      const breakout = 'isCustomBreakout' in part && part.isCustomBreakout;
+      const breakoutGeom = breakout ? getCustomBreakoutGeometry(pins.map((p) => p.name)) : null;
+      bodies.set(part.id, {
+        x: part.x, y: part.y + 19,
+        width: breakoutGeom ? breakoutGeom.width : size?.width || Math.max(16, ...pins.map(p => p.x + 5)),
+        height: breakoutGeom ? breakoutGeom.height : size?.height || Math.max(16, ...pins.map(p => p.y + 5)),
+      });
+    }
+    const obstacles = [...bodies.values()].map(body => ({
+      ...body, y: body.y - 19, height: body.height + 19,
+    }));
+    return new Map([...autoWires, ...resolvedManualWires].filter(w => bodies.has(w.fromPartId) && bodies.has(w.toPartId)).map((wire, lane) => [
+      wire.id, routeJumper({ x: wire.x1, y: wire.y1 + 19 }, { x: wire.x2, y: wire.y2 + 19 },
+        bodies.get(wire.fromPartId)!, bodies.get(wire.toPartId)!, obstacles, lane, 19),
+    ]));
+  }, [mcuPos, mcuTag, allParts, pinRegistry, autoWires, resolvedManualWires, bodySizes]);
 
   return (
     <section className="relative flex h-full w-full flex-col overflow-hidden bg-[#1E2024] text-white select-none">
@@ -1162,7 +1128,7 @@ export function WokwiWorkbench({
               >
                 <div className="mb-[3px] flex h-4 items-center justify-between gap-2 leading-4 font-mono text-[10px] text-[#CBD5E1]">
                   <span className="truncate max-w-[150px]">
-                    {part.tag === 'wokwi-ks2e-m-dc5' && activePins[part.id]?.length > 0 && (
+                    {(part.tag === 'wokwi-ks2e-m-dc5' || part.sourceModule?.blockType === 'esp32_relay_module') && activePins[part.id]?.length > 0 && (
                       <span className="mr-1 text-[#4ADE80]">●</span>
                     )}
                     {part.label}
@@ -1188,6 +1154,7 @@ export function WokwiWorkbench({
                   tag={part.tag}
                   attrs={part.attrs}
                   isCustomBreakout={part.isCustomBreakout}
+                  sourceModule={part.sourceModule}
                   breakoutTitle={part.label}
                   breakoutPins={part.breakoutPins}
                   activePins={activePins[part.id]}
@@ -1211,23 +1178,28 @@ export function WokwiWorkbench({
             className="pointer-events-none absolute top-0 left-0 z-15 overflow-visible"
           >
             {autoWires.map((w) => (
+              <g key={w.id}>
+              <path d={paths.get(w.id)} fill="none" stroke="#1E2024" strokeWidth="5" strokeLinejoin="round" />
               <path
-                key={w.id}
-                d={buildOrthogonalWirePath(w.x1, w.y1 + 19, w.x2, w.y2 + 19, wireLane++)}
+                className="pointer-events-stroke hover:stroke-[4px]"
+                d={paths.get(w.id)}
                 fill="none"
-                stroke={w.color}
+                stroke={w.color === '#334155' ? '#a4afbf' : w.color}
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-              />
+              >
+                <title>{board.shortName} · {w.fromPin} → {allParts.find(part => part.id === w.toPartId)?.label} · {w.toPin}</title>
+              </path>
+              </g>
             ))}
 
             {resolvedManualWires.map((w) => (
               <path
                 key={w.id}
-                d={buildOrthogonalWirePath(w.x1, w.y1 + 19, w.x2, w.y2 + 19, wireLane++)}
+                d={paths.get(w.id)}
                 fill="none"
-                stroke={w.color}
+                stroke={w.color === '#334155' ? '#a4afbf' : w.color}
                 strokeWidth="2.6"
                 strokeLinecap="round"
                 className="pointer-events-auto cursor-pointer hover:opacity-70"

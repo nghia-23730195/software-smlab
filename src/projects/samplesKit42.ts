@@ -1,3 +1,4 @@
+import { availablePin } from './samplePins';
 import type { SampleProject } from './samples';
 import {
   blk,
@@ -331,7 +332,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
       en: 'Adjust onboard trimmer pot on the IR obstacle module to tune range.',
     },
     buildWorkspaceState: (b) => {
-      const ir = b.digitalInputPins[1]?.value ?? '5';
+      const ir = availablePin(b.digitalInputPins, 1, [b.ledPin]);
       return programLoop(
         [printText('Obstacle Avoidance Ready')],
         [
@@ -363,7 +364,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
       en: 'Mount sensor 8–12mm above the track surface.',
     },
     buildWorkspaceState: (b) => {
-      const p = b.digitalInputPins[1]?.value ?? '5';
+      const p = availablePin(b.digitalInputPins, 1, [b.ledPin]);
       return programLoop(
         [printText('Line Tracker Started')],
         [
@@ -395,7 +396,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
       en: 'VCC → 3.3V/5V, GND → GND, S/OUT → Digital Input pin.',
     },
     buildWorkspaceState: (b) => {
-      const p = b.digitalInputPins[1]?.value ?? '5';
+      const p = availablePin(b.digitalInputPins, 1, [b.ledPin]);
       return programLoop(
         [printText('U-Slot Photo Interrupter Ready')],
         [
@@ -487,7 +488,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
       en: 'VCC → 3.3V/5V, GND → GND, S/OUT → Digital Input pin.',
     },
     buildWorkspaceState: (b) => {
-      const p = b.digitalInputPins[1]?.value ?? '5';
+      const p = availablePin(b.digitalInputPins, 1, [b.ledPin]);
       return programLoop(
         [printText('Limit Switch Ready')],
         [
@@ -553,7 +554,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
       en: 'VCC → 3.3V/5V, GND → GND, S/DO → Digital Input pin.',
     },
     buildWorkspaceState: (b) => {
-      const p = b.digitalInputPins[1]?.value ?? '5';
+      const p = availablePin(b.digitalInputPins, 1, [b.ledPin]);
       return programLoop(
         [printText('Hall Magnetic Sensor Ready')],
         [
@@ -585,7 +586,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
       en: 'VCC → 3.3V, GND → GND, S/DO → Digital Input pin.',
     },
     buildWorkspaceState: (b) => {
-      const p = b.digitalInputPins[1]?.value ?? '5';
+      const p = availablePin(b.digitalInputPins, 1, [b.ledPin]);
       return programLoop(
         [printText('Door Magnetic Monitor Ready')],
         [
@@ -1139,7 +1140,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
     },
     buildWorkspaceState: (b) => {
       const trig = b.digitalOutputPins[1]?.value ?? '4';
-      const echo = b.digitalInputPins[2]?.value ?? '5';
+      const echo = availablePin(b.digitalInputPins, 2, [trig]);
       return programLoop(
         [blk('esp32_tm1650_clear'), printText('TM1650 Range Meter Ready')],
         [
@@ -1380,7 +1381,7 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
       const dhtPin = b.digitalOutputPins[0]?.value ?? '2';
       const adc = b.adcPins[0]?.value ?? '32';
       const trig = b.digitalOutputPins[1]?.value ?? '4';
-      const echo = b.digitalInputPins[2]?.value ?? '5';
+      const echo = availablePin(b.digitalInputPins, 2, [trig]);
       return programLoop(
         [blk('esp32_lcd2004_init', { ADDR: '0x27' })],
         [

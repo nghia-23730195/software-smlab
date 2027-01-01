@@ -38,6 +38,8 @@ export type Compare = 'GT' | 'LT' | 'EQ' | 'NEQ';
 // Pins that upset booting, USB or the serial console: only used when nothing else is free
 const LAST_RESORT_PINS: Partial<Record<BoardId, string[]>> = {
   'esp32-devkit': ['0', '5', '12', '15'],
+  'nodemcu-32s': ['0', '5', '12', '15'],
+  'lolin32-lite': ['0', '5', '12', '15'],
   'esp32-s3': ['0', '3'],
   'esp32-c3': ['2', '9', '20', '21'],
   'esp32-s2': ['0'],

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 146 80">
+  <rect x="4" y="8" width="138" height="64" rx="5" fill="#19654c" stroke="#103e33"/>
+  <g fill="#eee7be" stroke="#303c34" stroke-width="2"><circle cx="11" cy="15" r="3"/><circle cx="135" cy="65" r="3"/></g>
+  <rect x="39" y="14" width="59" height="50" rx="3" fill="#176ca9" stroke="#104876" stroke-width="2"/>
+  <text x="68" y="37" text-anchor="middle" font-family="sans-serif" font-size="10" fill="white">RELAY</text>
+  <text x="68" y="52" text-anchor="middle" font-family="sans-serif" font-size="9" fill="white">5V DC</text>
+  <rect x="104" y="14" width="29" height="50" rx="2" fill="#288bc0"/>
+  <g fill="#b5c4cd" stroke="#475959"><circle cx="119" cy="22" r="5"/><circle cx="119" cy="39" r="5"/><circle cx="119" cy="56" r="5"/></g>
+  <path d="m116 25 6-6m-6 23 6-6m-6 23 6-6" stroke="#48545a" stroke-width="2"/>
+  <rect x="8" y="26" width="14" height="27" fill="#252826"/>
+  <path d="M1 30h13M1 39h13M1 48h13" stroke="#ddc77a" stroke-width="3"/>
+  <rect x="25" y="21" width="7" height="4" rx="1" fill="#d64639"/><rect x="24" y="44" width="8" height="6" fill="#252826"/>
+</svg>

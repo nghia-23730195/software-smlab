@@ -71,6 +71,7 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   isCustomBreakout?: boolean;
 } {
   const t = mod.blockType;
+  if (t === 'esp32_spi_display_text') return { tag: 'custom-breakout', isCustomBreakout: true };
   if (t.startsWith('esp32_oled_') || t.startsWith('esp32_lcd128x32_')) return { tag: 'wokwi-ssd1306' };
   if (t.startsWith('esp32_lcd2004_') || (t.startsWith('esp32_lcd_') && mod.title.includes('2004'))) {
     return { tag: 'wokwi-lcd2004', attrs: { pins: 'i2c' } };
@@ -112,7 +113,7 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   ) {
     return { tag: 'wokwi-buzzer' };
   }
-  if (t === 'esp32_relay_module') return { tag: 'wokwi-ks2e-m-dc5' };
+  if (t === 'esp32_relay_module') return { tag: 'custom-breakout', isCustomBreakout: true };
   if (t === 'esp32_ds1307_set' || t === 'esp32_ds1307_read') return { tag: 'wokwi-ds1307' };
   if (t === 'esp32_adc_read' || t === 'esp32_potentiometer_read') {
     return { tag: 'wokwi-potentiometer' };
@@ -208,19 +209,23 @@ export function partSize(tag: string): { width: number; height: number } {
 export function buildAutoLayoutParts(
   modules: ConnectedModule[],
   existingPositions?: Map<string, { x: number; y: number }>,
+  minSlotX = 205,
 ): WokwiPartInstance[] {
   const externalModules = modules.filter((m) => m.id !== 'builtin_led');
-  // Compact coordinates tailored so MCU + 2-4 peripherals fit inside Split View without horizontal clipping
+  const col1 = Math.max(205, Math.round(minSlotX));
+  const col2 = col1 + 185;
+  const col3 = col2 + 185;
+  // Compact coordinates tailored so MCU + peripherals fit cleanly without overlapping wide boards
   const slots = [
-    { x: 205, y: 28 },
-    { x: 205, y: 185 },
-    { x: 385, y: 28 },
-    { x: 385, y: 185 },
+    { x: col1, y: 28 },
+    { x: col1, y: 185 },
+    { x: col2, y: 28 },
+    { x: col2, y: 185 },
     { x: 34, y: 278 },
-    { x: 205, y: 325 },
-    { x: 385, y: 325 },
-    { x: 560, y: 28 },
-    { x: 560, y: 185 },
+    { x: col1, y: 335 },
+    { x: col2, y: 335 },
+    { x: col3, y: 28 },
+    { x: col3, y: 185 },
   ];
 
   const placed: { x: number; y: number; width: number; height: number }[] = [];
@@ -234,9 +239,10 @@ export function buildAutoLayoutParts(
       placed.every(
         (p) => s.x >= p.x + p.width || p.x >= s.x + size.width || s.y >= p.y + p.height || p.y >= s.y + size.height,
       ) &&
-      // The slot under the board is only as wide as the board
-      (s.x >= 205 || size.width <= 165);
-    const spot = slots.find(isFree) ?? { x: 205, y: Math.max(...placed.map((p) => p.y + p.height)) + 20 };
+      // The slot under the board is only as wide as compact MCUs
+      (s.x >= col1 || (col1 <= 215 && size.width <= 165));
+    const maxBottom = placed.length > 0 ? Math.max(...placed.map((p) => p.y + p.height)) : 165;
+    const spot = slots.find(isFree) ?? { x: col1, y: maxBottom + 24 };
     placed.push({ ...spot, ...size });
     return spot;
   };

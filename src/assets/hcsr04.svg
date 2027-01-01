@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 68">
+  <rect x="7" y="2" width="136" height="52" rx="4" fill="#23638a"/>
+  <g fill="#afbdc4" stroke="#dbe2e5" stroke-width="3"><circle cx="36" cy="26" r="19"/><circle cx="114" cy="26" r="19"/></g>
+  <g fill="#354147" stroke="#76858a" stroke-width="2"><circle cx="36" cy="26" r="14"/><circle cx="114" cy="26" r="14"/></g>
+  <text x="75" y="26" text-anchor="middle" fill="white" font-family="sans-serif" font-size="8">HC-SR04</text>
+  <g fill="white" text-anchor="middle" font-family="monospace" font-size="7"><text x="46" y="50">VCC</text><text x="65" y="50">TRIG</text><text x="85" y="50">ECHO</text><text x="105" y="50">GND</text></g>
+  <path d="M46 54v12m19-12v12m20-12v12m20-12v12" stroke="#a4986b" stroke-width="3"/>
+</svg>

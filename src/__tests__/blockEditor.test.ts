@@ -150,7 +150,7 @@ describe('Block palette', () => {
     const names = (filter: 'core' | 'parts') =>
       categories(filterToolbox(all, filter).contents).map((c) => c.name);
     expect(names('core')).toContain('Vòng lặp');
-    expect(names('parts')).toContain('Màn hình OLED');
+    expect(names('parts')).toContain('Màn hình OLED / TFT');
     expect([...names('core'), ...names('parts')].sort()).toEqual(
       categories(all.contents)
         .map((c) => c.name)

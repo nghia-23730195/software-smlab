@@ -567,6 +567,11 @@ export class BlocklyCircuitSimulator {
             break;
           }
 
+          case 'esp32_spi_display_text': {
+            const text = String(await evalValue(getInputNode(cur, 'TEXT')));
+            cb.onSerialPrint(`[SPI ${f('MODEL', 'ST7789')}] ${text}\r\n`);
+            break;
+          }
           // OLED SSD1306
           case 'esp32_oled_init':
           case 'esp32_oled_clear':

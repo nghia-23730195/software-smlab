@@ -18,7 +18,8 @@ import {
 } from '../docs';
 import { getTranslations, type Language, type Translations } from '../i18n';
 import { extractWiringConnections } from '../wiring/extractConnections';
-import { BlockPreview } from './BlockPreview';
+import { BlockPreview, type InsertSampleBlock } from './BlockPreview';
+import { ModuleDiagram } from './WiringPanel';
 
 interface DocsPanelProps {
   language: Language;
@@ -26,6 +27,7 @@ interface DocsPanelProps {
   /** The open lesson, or null for the list. */
   lessonId: string | null;
   onOpenLesson: (lessonId: string | null) => void;
+  onInsertBlock?: InsertSampleBlock;
   /** Replace the program with the lesson's. */
   onLoad: (lesson: Lesson) => void;
   /** Add the lesson to the program that is already there. */
@@ -240,7 +242,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }: DocsPanelProps & { lesson: Lesson }) {
+export function LessonView({
+  lesson,
+  language,
+  board,
+  onOpenLesson,
+  onInsertBlock,
+  onLoad,
+  onAppend,
+}: DocsPanelProps & { lesson: Lesson }) {
   const t = getTranslations(language).docs;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const program = useMemo(() => buildLesson(lesson, board, language), [lesson, board, language]);
@@ -310,6 +320,17 @@ function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }:
         </Section>
 
         <Section title={t.wiring}>
+          {modules.length > 0 && (
+            <div className="mb-3">
+              <ModuleDiagram
+                language={language}
+                board={board}
+                modules={modules}
+                hoveredId={null}
+                onHover={() => {}}
+              />
+            </div>
+          )}
           {modules.length === 0 && <p>{t.noWiring}</p>}
           {sample && modules.length > 0 && <p className="mb-2">{pick(sample.wiring, language)}</p>}
           {modules.map((m) => (
@@ -346,7 +367,12 @@ function LessonView({ lesson, language, board, onOpenLesson, onLoad, onAppend }:
         {lesson.how && <Section title={t.how}>{pick(lesson.how, language)}</Section>}
 
         <Section title={t.program}>
-          <BlockPreview state={state} label={`${t.program}: ${program.explain || pick(lesson.goal, language)}`} />
+          <BlockPreview
+            state={state}
+            language={language}
+            onInsertBlock={onInsertBlock}
+            label={`${t.program}: ${program.explain || pick(lesson.goal, language)}`}
+          />
           {program.explain && <p className="mt-2">{program.explain}</p>}
         </Section>
 

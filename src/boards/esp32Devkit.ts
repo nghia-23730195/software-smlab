@@ -5,7 +5,7 @@ export const esp32Devkit: BoardConfig = {
   group: 'espressif',
   codeTarget: 'micropython',
   name: 'ESP32 DevKit V1 (WROOM-32)',
-  shortName: 'ESP32 DevKit',
+  shortName: 'ESP32 DevKit V1 (WROOM-32)',
   chipFamily: 'ESP32',
   description: 'Bo mạch ESP32 phổ biến nhất cho giáo dục STEM & IoT (30/38 chân, LED tích hợp chân GPIO 2).',
   ledPin: '2',

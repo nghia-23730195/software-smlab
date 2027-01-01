@@ -78,6 +78,21 @@ beforeAll(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('lessons', () => {
+  it('offers all block types used in library programs in the toolbox', () => {
+    const palette = getStemToolbox('vi').contents.flatMap(category =>
+      category.kind === 'category' ? category.contents?.map(block => block.type) ?? [] : []);
+    // Blockly supplies these through the dynamic Variables category.
+    const available = new Set([...palette, 'variables_get', 'variables_set', 'math_change']);
+    const board = BOARD_LIST[0];
+    const programs = [
+      ...SAMPLE_PROJECTS.map(sample => sample.buildWorkspaceState(board)),
+      ...LESSONS.map(lesson => toWorkspaceState(buildLesson(lesson, board, 'vi'))),
+    ];
+    const missing = new Set(programs.flatMap(program => collect(program).map(block => block.type))
+      .filter(type => !available.has(type)));
+    expect([...missing]).toEqual([]);
+  });
+
   it('are complete in both languages and have unique ids', () => {
     expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length);
     for (const lesson of LESSONS) {

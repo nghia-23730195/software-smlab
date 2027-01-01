@@ -1,3 +1,4 @@
+import { displayPins, SPI_DISPLAYS, SPI_SIGNALS, type SpiDisplayModel } from '../boards/spiDisplays';
 import type { BoardConfig } from '../boards';
 import type { Language } from '../i18n';
 
@@ -13,6 +14,7 @@ export interface PinWire {
 export interface ConnectedModule {
   id: string;
   blockType: string;
+  illustration?: 'soil-resistive' | 'soil-capacitive' | 'relay' | 'ultrasonic' | 'servo';
   title: string;
   supply: string;
   note: string;
@@ -129,11 +131,13 @@ export function extractWiringConnections(
     rawPin: string,
     supply: string,
     note: string,
+    illustration?: ConnectedModule['illustration'],
   ) => {
     if (map.has(key)) return;
     map.set(key, {
       id: key,
       blockType,
+      illustration,
       title,
       supply,
       note,
@@ -251,6 +255,7 @@ export function extractWiringConnections(
             'Dây Đỏ nối 5V, Nâu/Đen nối GND, Cam/Vàng nối chân PWM. Nếu dùng nhiều Servo nên cấp nguồn 5V ngoài (chung GND).',
             'Red to 5V, Brown/Black to GND, Orange/Yellow to PWM. Use external 5V (shared GND) for multiple servos.',
           ),
+          'servo',
         );
         break;
       }
@@ -284,6 +289,21 @@ export function extractWiringConnections(
       }
 
       // --- OLED & LCD I2C ---
+      case 'esp32_spi_display_text': {
+        const model = f('MODEL', 'ST7789') as SpiDisplayModel;
+        const defaults = displayPins(board);
+        const id = ['spi', model, ...SPI_SIGNALS.map(name => f(name, defaults[name]))].join('_');
+        map.set(id, {
+          id, blockType: type, title: SPI_DISPLAYS[model], supply: '3.3V',
+          note: L('CLK = SCK/SCL; DIN = MOSI/SDA. Chọn chế độ SPI trên module. Kiểm tra chân đèn nền BL/LED theo tài liệu module.', 'CLK = SCK/SCL; DIN = MOSI/SDA. Set the module to SPI mode. Check the module guide for BL/LED wiring.'),
+          wires: [
+            { modulePin: 'VCC', mcuPin: '3.3V', role: 'power', color: COLOR_VCC },
+            { modulePin: 'GND', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ...SPI_SIGNALS.map(name => ({ modulePin: name, mcuPin: formatMcuPin(f(name, defaults[name]), board), role: 'signal' as const, color: nextColor() })),
+          ],
+        });
+        break;
+      }
       case 'esp32_oled_init':
       case 'esp32_oled_text':
       case 'esp32_oled_shape':
@@ -420,11 +440,12 @@ export function extractWiringConnections(
           map.set(key, {
             id: key,
             blockType: type,
+            illustration: 'ultrasonic',
             title: 'HC-SR04 Ultrasonic',
             supply: '5V',
             note: L(
-              'HC-SR04 dùng nguồn 5V (hoặc dùng bản HC-SR04P/RCWL-1601 chạy trực tiếp 3.3V cho ESP32).',
-              'Standard HC-SR04 uses 5V (use HC-SR04P / RCWL-1601 for direct 3.3V operation on ESP32).',
+              'Nếu module đã hạ ECHO xuống 3.3V, nối trực tiếp vào GPIO. Với ECHO 5V và GPIO 3.3V: ECHO → 10 kΩ → GPIO; từ cùng chân GPIO nối thêm 10 kΩ xuống GND.',
+              'Connect an onboard level-shifted 3.3V ECHO directly. For a 5V ECHO and 3.3V input, wire ECHO through 10 kΩ to the GPIO and a second 10 kΩ from that GPIO to GND.',
             ),
             wires: [
               { modulePin: 'VCC', mcuPin: '5V', role: 'power', color: COLOR_VCC },
@@ -559,9 +580,13 @@ export function extractWiringConnections(
       case 'esp32_ds18b20_read':
         add3WireSensor(`ds18_${f('PIN', defaultOut)}`, type, 'DS18B20 1-Wire', 'DQ (Vàng)', f('PIN', defaultOut), vLogic, L('Cần điện trở kéo lên 4.7kΩ giữa chân DQ (dây vàng) và VCC (dây đỏ).', 'Requires a 4.7kΩ pull-up resistor between DQ (yellow) and VCC (red).'));
         break;
-      case 'esp32_soil_moisture_read':
-        add3WireSensor(`soil_${analogPin('PIN')}`, type, L('Cảm biến Độ ẩm đất', 'Soil Moisture Sensor'), 'AO', analogPin('PIN'), vLogic, L('Nối chân AO (Analog Output) vào chân ADC.', 'Connect AO (Analog Out) to the ADC pin.'));
+      case 'esp32_soil_moisture_read': {
+        const capacitive = f('TYPE', 'RESISTIVE') === 'CAPACITIVE';
+        const title = capacitive ? L('Độ ẩm đất điện dung', 'Capacitive soil probe') : L('Độ ẩm đất điện trở', 'Resistive soil probe');
+        add3WireSensor(`soil_${analogPin('PIN')}`, type, title, 'AO', analogPin('PIN'), vLogic,
+          L('Nối chân AO vào chân ADC.', 'Connect AO to the ADC pin.'), capacitive ? 'soil-capacitive' : 'soil-resistive');
         break;
+      }
       case 'esp32_water_level_read':
         add3WireSensor(`water_${analogPin('PIN')}`, type, L('Cảm biến Mực nước / Mưa', 'Water / Rain Sensor'), 'AO / S', analogPin('PIN'), vLogic, L('Tránh để nước dính vào phần linh kiện điện tử phía trên bảng mạch.', 'Keep the top electronic header dry above water.'));
         break;
@@ -799,7 +824,7 @@ export function extractWiringConnections(
         add3WireSensor(`amp8002b_${f('PIN', defaultPwm)}`, type, '8002b Audio Amplifier', 'IN / S', f('PIN', defaultPwm), '5V', L('Cấp 5V cho mạch khuếch đại loa 8002B để âm thanh to và không sụt áp.', 'Supply 5V to 8002b audio power amplifier for crisp speaker output.'));
         break;
       case 'esp32_relay_module':
-        add3WireSensor(`relay_${f('PIN', defaultOut)}`, type, 'Relay Module', 'IN / S', f('PIN', defaultOut), '5V', L('Tiếp điểm tải công suất lớn đấu nối tiếp qua cổng COM và NO (Thường mở).', 'Wire switched AC/DC load in series through COM and NO screw terminals.'));
+        add3WireSensor(`relay_${f('PIN', defaultOut)}`, type, L('Rơ-le 1 kênh 5V', '5V single-channel relay'), 'IN / S', f('PIN', defaultOut), '5V', L('Tiếp điểm tải công suất lớn đấu nối tiếp qua cổng COM và NO (Thường mở).', 'Wire switched AC/DC load in series through COM and NO screw terminals.'), 'relay');
         break;
       case 'esp32_motor130_speed':
       case 'esp32_motor130_stop': {
@@ -965,5 +990,15 @@ export function extractWiringConnections(
     }
   }
 
+  // A raw ADC read of the soil probe uses the same physical AO wire.
+  for (const module of map.values()) {
+    if (module.blockType === 'esp32_soil_moisture_read') {
+      const output = module.wires.find(wire => wire.role === 'signal');
+      for (const [id, other] of map) {
+        if (other.blockType === 'esp32_adc_read' && other.wires.some(wire =>
+          wire.role === 'signal' && wire.mcuPin === output?.mcuPin)) map.delete(id);
+      }
+    }
+  }
   return Array.from(map.values());
 }

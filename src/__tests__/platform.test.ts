@@ -27,9 +27,11 @@ import {
 } from '../wokwi/partMapper';
 
 describe('Board Registry', () => {
-  it('exposes all 13 microcontroller boards across Espressif, Arduino, RP2, and STM32', () => {
+  it('exposes all 15 microcontroller boards across Espressif, Arduino, RP2, and STM32', () => {
     expect(BOARD_LIST.map((b) => b.id)).toEqual([
       'esp32-devkit',
+      'nodemcu-32s',
+      'lolin32-lite',
       'esp32-s3',
       'esp32-c3',
       'esp32-s2',
@@ -190,9 +192,9 @@ describe('Bilingual i18n (VI / EN)', () => {
 
     expect(viToolbox.contents[0]?.name).toBe('Khởi động');
     expect(enToolbox.contents[0]?.name).toBe('Lifecycle');
-    expect(viToolbox.contents.some((c) => c.name === 'Màn hình OLED')).toBe(true);
+    expect(viToolbox.contents.some((c) => c.name === 'Màn hình OLED / TFT')).toBe(true);
     expect(viToolbox.contents.some((c) => c.name === 'Màn hình LCD')).toBe(true);
-    expect(enToolbox.contents.some((c) => c.name === 'OLED Display')).toBe(true);
+    expect(enToolbox.contents.some((c) => c.name === 'OLED / TFT Displays')).toBe(true);
     expect(enToolbox.contents.some((c) => c.name === 'LCD Display')).toBe(true);
     expect(getTranslations('en').header.connectUsb).toBe('Connect USB');
     expect(getTranslations('vi').header.connectUsb).toBe('Kết nối USB');

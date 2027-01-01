@@ -1,3 +1,4 @@
+import { availablePin } from './samplePins';
 import type { BoardConfig } from '../boards';
 import type { Language } from '../i18n';
 import { ADVANCED_MODULE_SAMPLES } from './samplesAdvanced';
@@ -32,7 +33,7 @@ export const SAMPLE_CATEGORIES: SampleCategoryDef[] = [
   { id: 'kit_input', label: { vi: '4. Giao tiếp & Nhập liệu', en: '4. Input & Controls' } },
   { id: 'kit_output', label: { vi: '5. Hiển thị, Đèn & Âm thanh', en: '5. Display, Light & Audio' } },
   { id: 'kit_actuator', label: { vi: '6. Chấp hành & Đóng ngắt', en: '6. Actuators & Switching' } },
-  { id: 'displays', label: { vi: 'OLED, LCD 1602 & 2004 I2C', en: 'OLED, LCD 1602 & 2004 I2C' } },
+  { id: 'displays', label: { vi: 'OLED, TFT SPI & LCD I2C', en: 'OLED, TFT SPI & LCD I2C' } },
   { id: 'adv_agri', label: { vi: 'Nông nghiệp & Thủy canh', en: 'Agri & Hydroponics' } },
   { id: 'adv_weather', label: { vi: 'Thời tiết, Khí & Bụi nâng cao', en: 'Weather, Air & Dust Pro' } },
   { id: 'adv_med', label: { vi: 'Y tế & Sinh trắc học', en: 'Medical & Biometrics' } },
@@ -95,16 +96,28 @@ const CORE_SAMPLE_PROJECTS: SampleProject[] = [
                             fields: { STATE: 'ON' },
                             next: {
                               block: {
-                                type: 'esp32_sleep_ms',
-                                inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 500 } } } },
+                                type: 'esp32_serial_print',
+                                inputs: { TEXT: { shadow: { type: 'text', fields: { TEXT: 'LED ON' } } } },
                                 next: {
                                   block: {
-                                    type: 'esp32_builtin_led',
-                                    fields: { STATE: 'OFF' },
+                                    type: 'esp32_sleep_ms',
+                                    inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 500 } } } },
                                     next: {
                                       block: {
-                                        type: 'esp32_sleep_ms',
-                                        inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 500 } } } },
+                                        type: 'esp32_builtin_led',
+                                        fields: { STATE: 'OFF' },
+                                        next: {
+                                          block: {
+                                            type: 'esp32_serial_print',
+                                            inputs: { TEXT: { shadow: { type: 'text', fields: { TEXT: 'LED OFF' } } } },
+                                            next: {
+                                              block: {
+                                                type: 'esp32_sleep_ms',
+                                                inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 500 } } } },
+                                              },
+                                            },
+                                          },
+                                        },
                                       },
                                     },
                                   },
@@ -359,7 +372,7 @@ const CORE_SAMPLE_PROJECTS: SampleProject[] = [
     },
     buildWorkspaceState: (board) => {
       const trig = board.digitalOutputPins[1]?.value ?? '4';
-      const echo = board.digitalInputPins[2]?.value ?? '5';
+      const echo = availablePin(board.digitalInputPins, 2, [trig]);
       return {
         blocks: {
           languageVersion: 0,

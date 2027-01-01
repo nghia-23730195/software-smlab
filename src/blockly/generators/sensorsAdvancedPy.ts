@@ -156,7 +156,7 @@ export function registerAdvancedSensorMicroPython(): void {
     const tx = formatMicroPythonPin(block.getFieldValue('TX'));
     const metric = block.getFieldValue('METRIC');
     // Only the ESP32 and ESP32-S3 have a UART2
-    const uartId = ['esp32-devkit', 'esp32-s3'].includes(getActiveBoard().id) ? 2 : 1;
+    const uartId = ['ESP32', 'ESP32-S3'].includes(getActiveBoard().chipFamily) ? 2 : 1;
     addDef('pms_uart_init', `_pms_uart = UART(${uartId}, baudrate=9600, rx=${rx}, tx=${tx})`);
     addDef(
       'helper_pms5003',

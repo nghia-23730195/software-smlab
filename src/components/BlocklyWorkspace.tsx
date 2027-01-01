@@ -18,6 +18,7 @@ export interface BlocklyWorkspaceHandle {
   getWorkspaceState: () => Record<string, unknown>;
   /** Replaces the current blocks (undoable). Throws, leaving them untouched, if the state is invalid. */
   loadWorkspaceState: (state: Record<string, unknown>) => void;
+  insertBlock: (state: Blockly.serialization.blocks.State) => void;
   clearWorkspace: () => void;
   /** Give the editor the keyboard, so that shortcuts such as Ctrl+Z act on the blocks. */
   focus: () => void;
@@ -155,6 +156,22 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
         }
         emitChange();
         scrollToStart(ws);
+      },
+      insertBlock: (state) => {
+        const ws = workspaceRef.current;
+        if (!ws) throw new Error(t.loadError);
+        const box = ws.getBlocksBoundingBox();
+        const x = Number.isFinite(box.left) ? box.left : 32;
+        const y = Number.isFinite(box.bottom) ? box.bottom + 40 : 32;
+        Blockly.Events.setGroup(true);
+        try {
+          const block = Blockly.serialization.blocks.append({ ...state, x, y }, ws, { recordUndo: true });
+          ws.centerOnBlock(block.id);
+          if (block instanceof Blockly.BlockSvg) Blockly.common.setSelected(block);
+        } finally {
+          Blockly.Events.setGroup(false);
+        }
+        emitChange();
       },
       clearWorkspace: clearBlocks,
       focus: () => {
@@ -392,3 +409,4 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
     );
   },
 );
+

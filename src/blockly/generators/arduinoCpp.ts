@@ -1,3 +1,4 @@
+import { SPI_SIGNALS } from '../../boards/spiDisplays';
 import * as Blockly from 'blockly';
 import type { BoardConfig } from '../../boards';
 import type { Language } from '../../i18n';
@@ -389,6 +390,26 @@ function registerArduinoBlocks(): void {
     return [`constrain(map(analogRead(${pin}), 0, 1023, -100, 100), -100, 100)`, ORDER_ATOMIC];
   };
 
+  arduinoGen.forBlock['esp32_spi_display_text'] = (block) => {
+    const model = block.getFieldValue('MODEL');
+    const [clk, din, cs, dc, rst] = SPI_SIGNALS.map(name => block.getFieldValue(name));
+    const id = `screen_${model}_${clk}_${din}_${cs}_${dc}_${rst}`;
+    const value = arduinoGen.valueToCode(block, 'TEXT', ORDER_NONE) || '""';
+    if (model === 'SSD1309') {
+      arduinoGen.addInclude('u8g2', '#include <U8g2lib.h>');
+      arduinoGen.addGlobal(id, `U8G2_SSD1309_128X64_NONAME0_1_4W_SW_SPI ${id}(U8G2_R0, ${clk}, ${din}, ${cs}, ${dc}, ${rst});`);
+      arduinoGen.addSetup(id, `${id}.begin(); ${id}.setFont(u8g2_font_6x10_tf);`);
+      return `{ String message = String(${value}); ${id}.firstPage(); do { ${id}.drawStr(0, 10, message.c_str()); } while (${id}.nextPage()); }\n`;
+    }
+    const ili = model === 'ILI9341';
+    const driver = `Adafruit_${model}`;
+    arduinoGen.addInclude(driver, `#include <${driver}.h>`);
+    const args = [cs, dc, din, clk, rst];
+    arduinoGen.addGlobal(id, `${driver} ${id}(${args.join(', ')});`);
+    const init = ili ? 'begin()' : model === 'ST7789' ? 'init(240, 240)' : 'initR(INITR_BLACKTAB)';
+    arduinoGen.addSetup(id, `${id}.${init}; ${id}.fillScreen(0); ${id}.setTextColor(0xFFFF, 0);`);
+    return `${id}.fillRect(0, 0, ${id}.width(), 8, 0); ${id}.setCursor(0, 0); ${id}.print(${value});\n`;
+  };
   // --- OLED SSD1306 & LCD I2C ---
   const ensureArduinoOled = (height = 64, addr = '0x3C') => {
     arduinoGen.addInclude('wire', '#include <Wire.h>');

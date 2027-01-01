@@ -3,6 +3,16 @@ import { useMemo, useRef, useState } from 'react';
 import type { BoardConfig } from '../boards';
 import type { Language } from '../i18n';
 import { extractWiringConnections, type ConnectedModule } from '../wiring/extractConnections';
+import {
+  buildAutoLayoutParts,
+  getWokwiBoardTag,
+  resolveMcuElementPin,
+  resolveModuleElementPin,
+} from '../wokwi/partMapper';
+import { routeJumper, type Body } from '../wokwi/routeJumper';
+import { getCustomBreakoutGeometry, getWokwiGeometry } from '../wokwi/wokwiGeometry';
+import { CustomBreakoutSvgContent } from './CustomBreakoutSvg';
+import { partPreview } from './partPreview';
 
 interface WiringPanelProps {
   language: Language;
@@ -12,303 +22,466 @@ interface WiringPanelProps {
   onCloseMobile?: () => void;
 }
 
-function sortMcuPins(pins: string[]): string[] {
-  const rank = (p: string) => {
-    if (p === '3.3V' || p === '5V' || p === 'VCC') return 0;
-    if (p === 'GND') return 999;
-    return 10;
-  };
-  return [...pins].sort((a, b) => {
-    const ra = rank(a);
-    const rb = rank(b);
-    if (ra !== rb) return ra - rb;
-    return a.localeCompare(b, undefined, { numeric: true });
-  });
-}
-
-function pinDotColor(pin: string): string {
-  if (pin === '3.3V' || pin === '5V' || pin === 'VCC') return '#DC2626';
-  if (pin === 'GND') return '#334155';
-  return '#0F766E';
-}
-
 interface SchematicSvgProps {
   board: BoardConfig;
   modules: ConnectedModule[];
+  directEcho?: readonly string[];
   hoveredId: string | null;
   onHover: (id: string | null) => void;
   svgRef?: React.RefObject<SVGSVGElement | null>;
 }
 
-function SchematicSvg({ board, modules, hoveredId, onHover, svgRef }: SchematicSvgProps) {
-  const layout = useMemo(() => {
-    const uniquePins = new Set<string>();
-    for (const m of modules) {
-      for (const w of m.wires) {
-        uniquePins.add(w.mcuPin);
-      }
+const LABEL_H = 20;
+
+function truncateLabel(text: string, maxChars: number): string {
+  return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
+}
+
+export function SchematicSvg({
+  board,
+  modules,
+  hoveredId,
+  onHover,
+  svgRef,
+  directEcho = [],
+}: SchematicSvgProps) {
+  const scene = useMemo(() => {
+    const mcuTag = getWokwiBoardTag(board);
+    const mcuGeom = getWokwiGeometry(mcuTag);
+    const mcuPos = { x: 28, y: 24 };
+    const minSlotX = Math.max(205, mcuPos.x + mcuGeom.width + 64);
+
+    const autoParts = buildAutoLayoutParts(modules, undefined, minSlotX);
+    const builtinModules = modules.filter((m) => m.id === 'builtin_led');
+
+    const bodies = new Map<string, Body>();
+    bodies.set('__mcu__', {
+      x: mcuPos.x,
+      y: mcuPos.y + LABEL_H,
+      width: mcuGeom.width,
+      height: mcuGeom.height,
+    });
+
+    const renderedParts = autoParts.map((part) => {
+      const breakoutGeom = part.isCustomBreakout
+        ? getCustomBreakoutGeometry(part.breakoutPins ?? [])
+        : null;
+      const wokwiGeom = breakoutGeom ? null : getWokwiGeometry(part.tag);
+      const width = breakoutGeom ? breakoutGeom.width : (wokwiGeom?.width ?? 140);
+      const height = breakoutGeom
+        ? breakoutGeom.height
+        : (wokwiGeom?.height ?? 96) + (wokwiGeom?.imageYOffset ?? 0);
+      const pins = breakoutGeom ? breakoutGeom.pinInfo : (wokwiGeom?.pins ?? []);
+      const imageYOffset = wokwiGeom?.imageYOffset ?? 0;
+
+      bodies.set(part.id, {
+        x: part.x,
+        y: part.y + LABEL_H,
+        width,
+        height,
+      });
+
+      return {
+        part,
+        mod: part.sourceModule!,
+        width,
+        height,
+        imageYOffset,
+        pins,
+      };
+    });
+
+    const obstacles = [...bodies.values()].map((b) => ({
+      ...b,
+      y: b.y - LABEL_H,
+      height: b.height + LABEL_H,
+    }));
+
+    interface RoutedWire {
+      id: string;
+      modId: string;
+      color: string;
+      modulePin: string;
+      mcuPin: string;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      path: string;
+      hasEchoDivider: boolean;
     }
-    const mcuPins = sortMcuPins(Array.from(uniquePins));
 
-    const mcuX = 16;
-    const mcuW = 158;
-    const mcuTop = 20;
-    const mcuHeaderH = 42;
-    const mcuRowH = 24;
-    const mcuH = mcuHeaderH + Math.max(1, mcuPins.length) * mcuRowH + 12;
+    const routedWires: RoutedWire[] = [];
+    let lane = 0;
 
-    const mcuPinY = new Map<string, number>();
-    mcuPins.forEach((pin, idx) => {
-      mcuPinY.set(pin, mcuTop + mcuHeaderH + idx * mcuRowH + 12);
-    });
+    for (const item of renderedParts) {
+      let sigIdx = 0;
+      item.mod.wires.forEach((w, idx) => {
+        const mcuPin = resolveMcuElementPin(mcuGeom.pins, w.mcuPin, w.role);
+        const modPin = resolveModuleElementPin(item.pins, w, w.role === 'signal' ? sigIdx++ : 0);
+        if (!mcuPin || !modPin) return;
 
-    const modX = 274;
-    const modW = 178;
-    let curY = 20;
-    const modHeaderH = 26;
-    const modRowH = 21;
+        const start = { x: mcuPos.x + mcuPin.x, y: mcuPos.y + LABEL_H + mcuPin.y };
+        const end = { x: item.part.x + modPin.x, y: item.part.y + LABEL_H + modPin.y };
+        const path = routeJumper(
+          start,
+          end,
+          bodies.get('__mcu__')!,
+          bodies.get(item.part.id)!,
+          obstacles,
+          lane++,
+          LABEL_H,
+        );
+        const hasEchoDivider =
+          item.mod.blockType === 'esp32_ultrasonic_read' &&
+          w.modulePin === 'ECHO' &&
+          !directEcho.includes(item.mod.id) &&
+          board.group !== 'arduino';
 
-    const modBoxes = modules.map((mod) => {
-      const y = curY;
-      const h = modHeaderH + mod.wires.length * modRowH + 8;
-      const wireCoords = mod.wires.map((w, idx) => ({
-        wire: w,
-        modPinY: y + modHeaderH + idx * modRowH + 11,
-        mcuPinY: mcuPinY.get(w.mcuPin) ?? mcuTop + mcuHeaderH + 12,
-      }));
-      curY += h + 14;
-      return { mod, y, h, wireCoords };
-    });
+        routedWires.push({
+          id: `${item.part.id}-w-${idx}`,
+          modId: item.mod.id,
+          color: w.color,
+          modulePin: w.modulePin,
+          mcuPin: w.mcuPin,
+          x1: start.x,
+          y1: start.y,
+          x2: end.x,
+          y2: end.y,
+          path,
+          hasEchoDivider,
+        });
+      });
+    }
 
-    const totalH = Math.max(mcuTop + mcuH + 20, curY + 10, 210);
+    const maxBodyRight = Math.max(
+      mcuPos.x + mcuGeom.width + 36,
+      ...renderedParts.map((p) => p.part.x + p.width + 36),
+      460,
+    );
+    const maxCircuitBottom = Math.max(
+      mcuPos.y + LABEL_H + mcuGeom.height + 28,
+      ...renderedParts.map((p) => p.part.y + LABEL_H + p.height + 34),
+      220,
+    );
+
+    // Compact schematic net legend rows at the bottom of the SVG so exported .svg files
+    // and static readers see both the exact Wokwi components AND every pin label clearly.
+    const legendTop = maxCircuitBottom + 10;
+    const legendRowH = 38;
+    const totalW = Math.round(maxBodyRight);
+    const totalH = Math.round(
+      modules.length > 0 ? legendTop + modules.length * legendRowH + 14 : maxCircuitBottom + 12,
+    );
+
     return {
-      mcuX,
-      mcuW,
-      mcuTop,
-      mcuH,
-      mcuHeaderH,
-      mcuPins,
-      mcuPinY,
-      modX,
-      modW,
-      modBoxes,
+      mcuTag,
+      mcuGeom,
+      mcuPos,
+      renderedParts,
+      builtinModules,
+      routedWires,
+      legendTop,
+      legendRowH,
+      totalW,
       totalH,
     };
-  }, [modules]);
+  }, [board, modules, directEcho]);
 
-  let wireCounter = 0;
+  const mcuPreview = partPreview(scene.mcuTag);
 
   return (
     <svg
       ref={svgRef}
-      viewBox={`0 0 468 ${layout.totalH}`}
+      viewBox={`0 0 ${scene.totalW} ${scene.totalH}`}
       className="h-auto w-full select-none"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <rect x="0" y="0" width="468" height={layout.totalH} fill="#FAFBFA" />
+      <rect x="0" y="0" width={scene.totalW} height={scene.totalH} fill="#1E2024" rx="8" />
 
-      {/* Subtle dot grid */}
+      {/* Synchronized Wokwi Workbench dot grid */}
       <defs>
-        <pattern id="smlab-wiring-grid" width="16" height="16" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="0.8" fill="#DCDFD9" />
+        <pattern id="smlab-wiring-grid" width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="0.9" fill="#32363E" />
         </pattern>
       </defs>
-      <rect x="0" y="0" width="468" height={layout.totalH} fill="url(#smlab-wiring-grid)" />
+      <rect x="0" y="0" width={scene.totalW} height={scene.totalH} fill="url(#smlab-wiring-grid)" rx="8" />
 
-      {/* Jumper Wires (drawn beneath pin pads for crisp schematic look) */}
-      {layout.modBoxes.map(({ mod, wireCoords }) => {
-        const isDimmed = hoveredId !== null && hoveredId !== mod.id;
-        const isHighlighted = hoveredId === mod.id;
-
+      {/* Orthogonal Jumper Wires routed directly between true Wokwi component pins */}
+      {scene.routedWires.map((w) => {
+        const isDimmed = hoveredId !== null && hoveredId !== w.modId;
+        const isHighlighted = hoveredId === w.modId;
         return (
-          <g key={`wires-${mod.id}`} opacity={isDimmed ? 0.16 : 1}>
-            {wireCoords.map(({ wire, modPinY, mcuPinY }, idx) => {
-              const x1 = layout.mcuX + layout.mcuW;
-              const y1 = mcuPinY;
-              const x2 = layout.modX;
-              const y2 = modPinY;
-              const laneOffset = ((wireCounter++) % 6) * 7;
-              const c1x = x1 + 30 + laneOffset;
-              const c2x = x2 - 30 - laneOffset;
-
-              return (
-                <path
-                  key={`${mod.id}-w-${idx}`}
-                  d={`M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`}
-                  fill="none"
-                  stroke={wire.color}
-                  strokeWidth={isHighlighted ? 2.4 : 1.65}
-                  strokeLinecap="round"
+          <g key={w.id} opacity={isDimmed ? 0.2 : 1}>
+            <path
+              d={w.path}
+              fill="none"
+              stroke="#141619"
+              strokeWidth={isHighlighted ? 5.2 : 4.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d={w.path}
+              fill="none"
+              stroke={w.color}
+              strokeWidth={isHighlighted ? 3.2 : 2.3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {w.hasEchoDivider && (
+              <g transform={`translate(${w.x2 - 22} ${w.y2 + 8})`}>
+                <rect
+                  x="0"
+                  y="0"
+                  width="64"
+                  height="15"
+                  rx="3"
+                  fill="#111315"
+                  stroke={w.color}
+                  strokeWidth="1"
                 />
-              );
-            })}
+                <text
+                  x="32"
+                  y="10.5"
+                  textAnchor="middle"
+                  fill="#F8FAFC"
+                  fontSize="7.5"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  2×10kΩ → 3.3V
+                </text>
+              </g>
+            )}
           </g>
         );
       })}
 
-      {/* Left: Microcontroller Board Package */}
+      {/* Microcontroller Board (exact same Wokwi board illustration & scale as WokwiWorkbench) */}
       <g>
         <rect
-          x={layout.mcuX}
-          y={layout.mcuTop}
-          width={layout.mcuW}
-          height={layout.mcuH}
-          rx="6"
-          fill="#141615"
-          stroke="#2C302E"
-          strokeWidth="1.2"
-        />
-        <rect
-          x={layout.mcuX}
-          y={layout.mcuTop}
-          width={layout.mcuW}
-          height={layout.mcuHeaderH}
-          rx="6"
-          fill="#1D201E"
-        />
-        <line
-          x1={layout.mcuX}
-          y1={layout.mcuTop + layout.mcuHeaderH}
-          x2={layout.mcuX + layout.mcuW}
-          y2={layout.mcuTop + layout.mcuHeaderH}
-          stroke="#2E3330"
-          strokeWidth="1"
+          x={scene.mcuPos.x}
+          y={scene.mcuPos.y}
+          width={Math.max(scene.mcuGeom.width, 112)}
+          height={16}
+          rx="4"
+          fill="#2B3038"
+          stroke="#3F4652"
+          strokeWidth="0.8"
         />
         <text
-          x={layout.mcuX + 12}
-          y={layout.mcuTop + 18}
-          fill="#FFFFFF"
-          fontSize="11.5"
+          x={scene.mcuPos.x + 6}
+          y={scene.mcuPos.y + 11.2}
+          fill="#F1F5F9"
+          fontSize="9"
           fontWeight="600"
-          fontFamily="IBM Plex Sans, sans-serif"
-        >
-          {board.shortName}
-        </text>
-        <text
-          x={layout.mcuX + 12}
-          y={layout.mcuTop + 33}
-          fill="#9EA4A0"
-          fontSize="9.5"
           fontFamily="JetBrains Mono, monospace"
         >
-          {board.chipFamily}
+          {truncateLabel(board.shortName, 22)}
         </text>
-
-        {layout.mcuPins.map((pin) => {
-          const py = layout.mcuPinY.get(pin) ?? 0;
-          const padColor = pinDotColor(pin);
-          return (
-            <g key={`mcu-pin-${pin}`}>
-              <text
-                x={layout.mcuX + layout.mcuW - 14}
-                y={py + 3.5}
-                textAnchor="end"
-                fill="#E5E7E4"
-                fontSize="10.5"
-                fontWeight="500"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {pin}
-              </text>
-              <circle
-                cx={layout.mcuX + layout.mcuW}
-                cy={py}
-                r="4"
-                fill={padColor}
-                stroke="#FFFFFF"
-                strokeWidth="1.2"
-              />
-            </g>
-          );
-        })}
+        {mcuPreview && (
+          <image
+            href={mcuPreview}
+            x={scene.mcuPos.x}
+            y={scene.mcuPos.y + LABEL_H}
+            width={scene.mcuGeom.width}
+            height={scene.mcuGeom.height}
+          />
+        )}
       </g>
 
-      {/* Right: Connected Peripheral Module Cards */}
-      {layout.modBoxes.map(({ mod, y, h, wireCoords }) => {
+      {/* Connected Modules (exact same Wokwi component stills / CustomBreakoutSvg as WokwiWorkbench) */}
+      {scene.renderedParts.map(({ part, mod, width, height, imageYOffset }) => {
         const isHighlighted = hoveredId === mod.id;
         const isDimmed = hoveredId !== null && hoveredId !== mod.id;
+        const preview = part.isCustomBreakout ? undefined : partPreview(part.tag);
+        const pillW = Math.max(width, Math.min(168, mod.title.length * 5.6 + 14));
 
         return (
           <g
-            key={`box-${mod.id}`}
-            opacity={isDimmed ? 0.45 : 1}
+            key={`part-${part.id}`}
+            opacity={isDimmed ? 0.38 : 1}
             onMouseEnter={() => onHover(mod.id)}
             onMouseLeave={() => onHover(null)}
             className="cursor-pointer"
           >
+            <title>{mod.title}</title>
+            {isHighlighted && (
+              <rect
+                x={part.x - 5}
+                y={part.y - 3}
+                width={Math.max(width, pillW) + 10}
+                height={LABEL_H + height + 8}
+                rx="7"
+                fill="none"
+                stroke="#14B8A6"
+                strokeWidth="1.6"
+                strokeDasharray="4 3"
+              />
+            )}
             <rect
-              x={layout.modX}
-              y={y}
-              width={layout.modW}
-              height={h}
-              rx="6"
-              fill="#FFFFFF"
-              stroke={isHighlighted ? '#0F766E' : '#CFD4CC'}
-              strokeWidth={isHighlighted ? '1.6' : '1'}
-            />
-            <rect
-              x={layout.modX + 0.5}
-              y={y + 0.5}
-              width={layout.modW - 1}
-              height="25"
-              rx="5.5"
-              fill={isHighlighted ? '#F1FAF4' : '#F5F6F4'}
-            />
-            <line
-              x1={layout.modX}
-              y1={y + 26}
-              x2={layout.modX + layout.modW}
-              y2={y + 26}
-              stroke="#E2E5E0"
-              strokeWidth="1"
+              x={part.x}
+              y={part.y}
+              width={pillW}
+              height={16}
+              rx="4"
+              fill={isHighlighted ? '#0F766E' : '#2B3038'}
+              stroke={isHighlighted ? '#2DD4BF' : '#3F4652'}
+              strokeWidth="0.8"
             />
             <text
-              x={layout.modX + 10}
-              y={y + 16.5}
-              fill="#141615"
-              fontSize="10.5"
+              x={part.x + 6}
+              y={part.y + 11.2}
+              fill="#F8FAFC"
+              fontSize="8.8"
               fontWeight="600"
               fontFamily="IBM Plex Sans, sans-serif"
             >
-              {mod.title.length > 23 ? `${mod.title.slice(0, 22)}…` : mod.title}
+              {truncateLabel(mod.title, 26)}
             </text>
 
-            {wireCoords.map(({ wire, modPinY }, idx) => (
-              <g key={`${mod.id}-pin-${idx}`}>
-                <circle
-                  cx={layout.modX}
-                  cy={modPinY}
-                  r="3.8"
-                  fill={wire.color}
-                  stroke="#FFFFFF"
-                  strokeWidth="1.2"
+            {preview ? (
+              <image
+                href={preview}
+                x={part.x}
+                y={part.y + LABEL_H + imageYOffset}
+                width={width}
+                height={height - imageYOffset}
+              />
+            ) : (
+              <g transform={`translate(${part.x}, ${part.y + LABEL_H})`}>
+                <CustomBreakoutSvgContent
+                  title={mod.title}
+                  sourceModule={mod}
+                  pins={part.breakoutPins ?? mod.wires.map((w) => w.modulePin)}
                 />
-                <text
-                  x={layout.modX + 11}
-                  y={modPinY + 3.5}
-                  fill="#2F3331"
-                  fontSize="10"
-                  fontWeight="500"
-                  fontFamily="JetBrains Mono, monospace"
-                >
-                  {wire.modulePin}
-                </text>
-                <text
-                  x={layout.modX + layout.modW - 8}
-                  y={modPinY + 3.5}
-                  textAnchor="end"
-                  fill="#6B726E"
-                  fontSize="9.5"
-                  fontFamily="JetBrains Mono, monospace"
-                >
-                  → {wire.mcuPin}
-                </text>
               </g>
-            ))}
+            )}
           </g>
         );
       })}
+
+      {/* Built-in Onboard LED note if present */}
+      {scene.builtinModules.map((mod) => (
+        <g key={mod.id}>
+          <title>{mod.title}</title>
+        </g>
+      ))}
+
+      {/* Pin Terminal Pads drawn on top of component pins so connection points are unmistakable */}
+      {scene.routedWires.map((w) => {
+        const isDimmed = hoveredId !== null && hoveredId !== w.modId;
+        return (
+          <g key={`term-${w.id}`} opacity={isDimmed ? 0.25 : 1}>
+            <circle cx={w.x1} cy={w.y1} r="3.1" fill={w.color} stroke="#FFFFFF" strokeWidth="1.1" />
+            <circle cx={w.x2} cy={w.y2} r="3.1" fill={w.color} stroke="#FFFFFF" strokeWidth="1.1" />
+          </g>
+        );
+      })}
+
+      {/* Exportable Pinout Callout Strip (synchronizes pin names inside the SVG & exported .svg) */}
+      {modules.length > 0 && (
+        <g transform={`translate(14, ${scene.legendTop})`}>
+          <line
+            x1="0"
+            y1="-4"
+            x2={scene.totalW - 28}
+            y2="-4"
+            stroke="#2E333B"
+            strokeWidth="1"
+          />
+          {modules.map((mod, rowIdx) => {
+            const y = rowIdx * scene.legendRowH + 4;
+            const isHighlighted = hoveredId === mod.id;
+            const wireSummary = mod.wires
+              .map((w) => {
+                const pinLabel =
+                  mod.blockType === 'esp32_servo_angle' && w.role === 'power'
+                    ? 'VCC (+)'
+                    : mod.blockType === 'esp32_servo_angle' && w.role === 'ground'
+                      ? 'GND (-)'
+                      : w.modulePin;
+                return `${pinLabel} → ${w.mcuPin}`;
+              })
+              .join('   ·   ');
+
+            return (
+              <g
+                key={`legend-${mod.id}`}
+                transform={`translate(0, ${y})`}
+                onMouseEnter={() => onHover(mod.id)}
+                onMouseLeave={() => onHover(null)}
+                className="cursor-pointer"
+              >
+                <rect
+                  x="0"
+                  y="0"
+                  width={scene.totalW - 28}
+                  height={32}
+                  rx="5"
+                  fill={isHighlighted ? '#153331' : '#25282E'}
+                  stroke={isHighlighted ? '#14B8A6' : '#343942'}
+                  strokeWidth="1"
+                />
+                <text
+                  x="10"
+                  y="13"
+                  fill="#F8FAFC"
+                  fontSize="9.2"
+                  fontWeight="600"
+                  fontFamily="IBM Plex Sans, sans-serif"
+                >
+                  {mod.title}
+                </text>
+                <text
+                  x="10"
+                  y="25.5"
+                  fill="#CBD5E1"
+                  fontSize="8.8"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {wireSummary}
+                </text>
+              </g>
+            );
+          })}
+        </g>
+      )}
     </svg>
+  );
+}
+
+export function ModuleDiagram({
+  language,
+  ...props
+}: SchematicSvgProps & { language: Language }) {
+  const [direct, setDirect] = useState<string[]>([]);
+  const ultrasonic = props.modules.filter(
+    (m) => m.illustration === 'ultrasonic' && props.board.group !== 'arduino',
+  );
+  return (
+    <>
+      {ultrasonic.map((m) => (
+        <label key={m.id} className="mb-2 flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={direct.includes(m.id)}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              setDirect((previous) =>
+                checked ? [...previous, m.id] : previous.filter((id) => id !== m.id),
+              );
+            }}
+          />
+          {language === 'vi'
+            ? 'Module cấp 5 V có ECHO đã hạ xuống 3,3 V'
+            : '5 V module with onboard 3.3 V ECHO output'}
+          {' · '}
+          {m.wires.find((w) => w.modulePin === 'ECHO')?.mcuPin}
+        </label>
+      ))}
+      <SchematicSvg {...props} directEcho={direct} />
+    </>
   );
 }
 
@@ -370,7 +543,15 @@ export function WiringPanel({
           <button
             type="button"
             onClick={() => setExpanded(!isModal)}
-            title={isModal ? (isEn ? 'Exit fullscreen' : 'Thu nhỏ') : isEn ? 'Expand diagram' : 'Phóng to sơ đồ'}
+            title={
+              isModal
+                ? isEn
+                  ? 'Exit fullscreen'
+                  : 'Thu nhỏ'
+                : isEn
+                  ? 'Expand diagram'
+                  : 'Phóng to sơ đồ'
+            }
             className="rounded p-1 text-[#4A4F4C] transition hover:bg-[#EEF0EC] hover:text-[#141615]"
           >
             {isModal ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -390,7 +571,9 @@ export function WiringPanel({
       {modules.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <p className="text-xs font-medium text-[#141615]">
-            {isEn ? 'No hardware blocks in workspace yet' : 'Chưa có khối phần cứng nào trên vùng làm việc'}
+            {isEn
+              ? 'No hardware blocks in workspace yet'
+              : 'Chưa có khối phần cứng nào trên vùng làm việc'}
           </p>
           <p className="mt-1 max-w-xs text-xs leading-relaxed text-[#5C615E]">
             {isEn
@@ -399,10 +582,19 @@ export function WiringPanel({
           </p>
         </div>
       ) : (
-        <div className={`min-h-0 flex-1 overflow-y-auto ${isModal ? 'grid gap-0 lg:grid-cols-5' : 'space-y-0'}`}>
-          {/* SVG Diagram */}
-          <div className={`border-b border-[#E2E5E0] bg-[#FAFBFA] p-2.5 ${isModal ? 'lg:col-span-3 lg:border-r lg:border-b-0' : ''}`}>
-            <SchematicSvg
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto ${
+            isModal ? 'grid gap-0 lg:grid-cols-5' : 'space-y-0'
+          }`}
+        >
+          {/* SVG Diagram (100% synchronized with Wokwi Simulator visuals & pinout) */}
+          <div
+            className={`border-b border-[#E2E5E0] bg-[#FAFBF9] p-2.5 ${
+              isModal ? 'lg:col-span-3 lg:border-r lg:border-b-0' : ''
+            }`}
+          >
+            <ModuleDiagram
+              language={language}
               board={board}
               modules={modules}
               hoveredId={hoveredId}
@@ -425,14 +617,15 @@ export function WiringPanel({
                 <span className="h-2 w-2 rounded-full bg-[#7C3AED]" /> SCL
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[#0F766E]" /> {isEn ? 'Signal' : 'Tín hiệu'}
+                <span className="h-2 w-2 rounded-full bg-[#0F766E]" />{' '}
+                {isEn ? 'Signal' : 'Tín hiệu'}
               </span>
             </div>
           </div>
 
           {/* Pin-by-Pin Checklist Table */}
           <div className={`divide-y divide-[#ECEEE9] ${isModal ? 'lg:col-span-2 lg:overflow-y-auto' : ''}`}>
-            <div className="bg-[#FAFBF9] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#5C615E]">
+            <div className="bg-[#FAFBF9] px-3 py-2 text-[11px] font-semibold tracking-wider text-[#5C615E] uppercase">
               {isEn ? 'Pin-by-Pin Wiring Checklist' : 'Bảng kiểm tra đấu dây chi tiết'}
             </div>
 

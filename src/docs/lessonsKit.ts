@@ -670,6 +670,18 @@ export const ACTUATOR_LESSONS: Lesson[] = [
 
 export const DISPLAY_LESSONS: Lesson[] = [
   {
+    id: 'spi-display',
+    title: ['Màn hình OLED / TFT SPI', 'SPI OLED / TFT display'],
+    goal: ['Hiện một dòng chữ qua SPI.', 'Show one line of text over SPI.'],
+    how: ['Chọn đúng chip trên module rồi nối năm chân tín hiệu theo khối.', 'Match the module controller and connect the five signal pins shown on the block.'],
+    challenge: ['Thay lời chào bằng tên của bạn.', 'Replace the greeting with your name.'],
+    build: k => ({
+      setup: [block('esp32_spi_display_text', { MODEL: 'ST7789', CLK: k.pin(), DIN: k.pin(), CS: k.pin(), DC: k.pin(), RST: k.pin() }, { TEXT: str('SMLab') })],
+      loop: [sleepS(1)],
+      explain: k.t('RST khởi động lại màn hình, DC chọn lệnh hoặc dữ liệu.', 'RST resets the panel and DC selects command or data.'),
+    }),
+  },
+  {
     id: 'oled',
     title: ['Màn hình OLED SSD1306', 'SSD1306 OLED screen'],
     goal: ['In chữ và vẽ khung trên màn hình OLED.', 'Print text and draw a frame on an OLED screen.'],

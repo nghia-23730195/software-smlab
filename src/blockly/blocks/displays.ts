@@ -1,3 +1,5 @@
+import { getActiveBoard } from '../../boards';
+import { displayPins, SPI_DISPLAYS, SPI_SIGNALS } from '../../boards/spiDisplays';
 import * as Blockly from 'blockly';
 import { getActiveLanguage, getTranslations } from '../../i18n';
 
@@ -12,6 +14,25 @@ const LCD_I2C_ADDRS: [string, string][] = [
 ];
 
 export function registerDisplayBlocks(): void {
+  Blockly.Blocks['esp32_spi_display_text'] = {
+    init(this: Blockly.Block) {
+      const board = getActiveBoard();
+      const pins = displayPins(board);
+      this.appendValueInput('TEXT')
+        .appendField(L('Màn hình SPI', 'SPI display'))
+        .appendField(new Blockly.FieldDropdown(Object.entries(SPI_DISPLAYS).map(([id, label]) => [label, id])), 'MODEL')
+        .appendField(L('hiện chữ', 'show text'));
+      const row = this.appendDummyInput();
+      for (const name of SPI_SIGNALS) {
+        const field = new Blockly.FieldDropdown(board.digitalOutputPins.map(p => [p.label, p.value]));
+        row.appendField(name).appendField(field, name);
+        field.setValue(pins[name]);
+      }
+      this.setPreviousStatement(true);
+      this.setNextStatement(true);
+      this.setStyle('oled_blocks');
+    },
+  };
   // --- OLED SSD1306 (I2C) ---
   Blockly.Blocks['esp32_oled_init'] = {
     init(this: Blockly.Block) {

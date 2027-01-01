@@ -233,7 +233,7 @@ export function App() {
       offWifiData();
       offUsbStatus();
       offWifiStatus();
-      void usbClient.disconnect();
+      void usbClient.disconnect(0);
       void wifiClient.disconnect();
     };
   }, []);
@@ -639,7 +639,7 @@ export function App() {
               style={{ '--right-panel-w': `${effectiveRightWidth}px` } as React.CSSProperties}
               className="absolute inset-y-0 right-0 z-30 flex w-[min(90vw,380px)] shrink-0 flex-col border-l border-[#E2E5E0] bg-white shadow-xl md:static md:z-auto md:w-[var(--right-panel-w)] md:border-l-0 md:shadow-none"
             >
-              {/* Precision 3-Tab Switcher + Close Button above Right Panel */}
+              {/* Panel Switcher + Close Button above Right Panel */}
               <div className="flex h-8 shrink-0 items-stretch border-b border-l border-[#E2E5E0] bg-[#F5F6F4] text-xs font-medium">
                 <button
                   type="button"
@@ -691,6 +691,20 @@ export function App() {
                     board={board}
                     lessonId={lessonId}
                     onOpenLesson={setLessonId}
+                    onInsertBlock={(block) => {
+                      try {
+                        workspaceRef.current?.insertBlock(block);
+                        if (viewMode === 'wokwi') setViewMode('split');
+                        showToast(
+                          'success',
+                          language === 'vi'
+                            ? 'Đã thêm khối vào vùng lập trình.'
+                            : 'Block added to the workspace.',
+                        );
+                      } catch {
+                        showToast('error', t.editor.loadError);
+                      }
+                    }}
                     onLoad={(lesson) => putLessonOnSandbox(lesson, 'replace')}
                     onAppend={(lesson) => putLessonOnSandbox(lesson, 'append')}
                   />

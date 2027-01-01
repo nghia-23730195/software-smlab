@@ -1,5 +1,6 @@
 import { arduinoMega, arduinoNano, arduinoUno, arduinoUnoR4 } from './arduino';
 import { esp32C3 } from './esp32C3';
+import { lolin32Lite, nodeMcu32s } from './classroomEsp32';
 import { esp32Devkit } from './esp32Devkit';
 import { esp32S3 } from './esp32S3';
 import { esp32C6, esp32S2, esp8266Board } from './espressifExtra';
@@ -11,6 +12,8 @@ export type { AdcStyle, BoardConfig, BoardGroup, BoardId, CodeTarget, FlashMetho
 
 export const BOARDS: Record<BoardId, BoardConfig> = {
   'esp32-devkit': esp32Devkit,
+  'nodemcu-32s': nodeMcu32s,
+  'lolin32-lite': lolin32Lite,
   'esp32-s3': esp32S3,
   'esp32-c3': esp32C3,
   'esp32-s2': esp32S2,
@@ -27,6 +30,8 @@ export const BOARDS: Record<BoardId, BoardConfig> = {
 
 export const BOARD_LIST: BoardConfig[] = [
   esp32Devkit,
+  nodeMcu32s,
+  lolin32Lite,
   esp32S3,
   esp32C3,
   esp32S2,

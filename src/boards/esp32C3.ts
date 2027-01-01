@@ -5,7 +5,7 @@ export const esp32C3: BoardConfig = {
   group: 'espressif',
   codeTarget: 'micropython',
   name: 'ESP32-C3 Super Mini / DevKit',
-  shortName: 'ESP32-C3',
+  shortName: 'ESP32-C3 SuperMini (GPIO8)',
   chipFamily: 'ESP32-C3',
   description: 'Bo mạch nhỏ gọn giá rẻ RISC-V, USB Type-C tích hợp sẵn (LED trên mạch Super Mini ở GPIO 8, mức thấp).',
   ledPin: '8',

@@ -1,3 +1,5 @@
+import { availablePin } from './samplePins';
+import { displayPins, SPI_DISPLAYS } from '../boards/spiDisplays';
 import type { SampleProject } from './samples';
 import {
   blk,
@@ -13,9 +15,65 @@ import {
 } from './sampleHelpers';
 
 export const ADVANCED_MODULE_SAMPLES: SampleProject[] = [
+  {
+    id: 'oled-096-i2c-text', category: 'displays', moduleBadge: 'SSD1306', level: 'basic',
+    title: { vi: 'OLED 0.96″ I2C SSD1306 — hiện chữ', en: '0.96″ I2C SSD1306 OLED — print text' },
+    description: { vi: 'Hiện chữ trên OLED 128×64 ở địa chỉ 0x3C.', en: 'Show text on a 128×64 OLED at address 0x3C.' },
+    wiringNote: { vi: 'Nối SDA, SCL theo sơ đồ của bo đang chọn.', en: 'Wire SDA and SCL as shown for the selected board.' },
+    buildWorkspaceState: () => programLoop([
+      blk('esp32_oled_init', { SIZE: '128x64', ADDR: '0x3C' }),
+      blk('esp32_oled_text', undefined, { TEXT: txt('SMLab'), X: num(0), Y: num(0) }),
+    ], [waitSec(1)]),
+  },
+  ...Object.entries(SPI_DISPLAYS).map(([model, title]): SampleProject => ({
+    id: `spi-display-${model.toLowerCase()}`,
+    category: 'displays', moduleBadge: model, level: 'basic',
+    title: { vi: title + ' — hiện chữ', en: title + ' — print text' },
+    description: {
+      vi: 'Hiện chữ SMLab qua SPI. Đối chiếu mã chip với tài liệu của màn hình.',
+      en: 'Print SMLab over SPI. Match the controller to your display documentation.',
+    },
+    wiringNote: {
+      vi: 'Nối CLK, DIN, CS, DC, RST như trên khối. Chọn chế độ SPI cho SSD1309. Kiểm tra BL/LED trên màn TFT.',
+      en: 'Wire CLK, DIN, CS, DC and RST as shown on the block. Select SPI mode for SSD1309. Check BL/LED on TFT modules.',
+    },
+    buildWorkspaceState: board => programLoop(
+      [blk('esp32_spi_display_text', { MODEL: model, ...displayPins(board) }, { TEXT: txt('SMLab') })],
+      [waitSec(1)],
+    ),
+  })),
   // =========================================================================
   // 1. Nông nghiệp & Thủy canh (6 module families)
   // =========================================================================
+  {
+    id: 'adv-resistive-soil-probe',
+    category: 'adv_agri',
+    moduleBadge: 'AO / DO',
+    level: 'basic',
+    title: {
+      vi: 'Độ ẩm đất điện trở (đầu dò hai nhánh)',
+      en: 'Resistive soil moisture (two-prong probe)',
+    },
+    description: {
+      vi: 'Xem số đo ADC và độ ẩm ước tính trên Serial Monitor mỗi giây. So sánh số đo trong đất khô và đất ẩm.',
+      en: 'Read the raw ADC value and estimated moisture every second in the Serial Monitor. Compare dry and damp soil.',
+    },
+    wiringNote: {
+      vi: 'Nối đầu dò với mạch xanh. VCC → 3V3, GND → GND, AO → chân ADC ghi trên khối (GPIO32 với ESP32 DevKit V1). Để trống DO.',
+      en: 'Connect the probe to its interface module. Connect VCC to 3V3, GND to GND and AO to the ADC pin shown on the block (GPIO32 on ESP32 DevKit V1). Leave DO open.',
+    },
+    buildWorkspaceState: (board) => {
+      const pin = board.adcPins[0].value;
+      return programLoop(
+        [printText('Soil probe ready')],
+        [
+          printLabeled('ADC: ', blk('esp32_adc_read', { PIN: pin })),
+          printLabeled('Soil (%): ', blk('esp32_soil_moisture_read', { PIN: pin, TYPE: 'RESISTIVE' })),
+          waitSec(1),
+        ],
+      );
+    },
+  },
   {
     id: 'adv-soil-irrigation',
     category: 'adv_agri',
@@ -466,8 +524,8 @@ export const ADVANCED_MODULE_SAMPLES: SampleProject[] = [
     },
     buildWorkspaceState: (b) => {
       const rx = b.digitalInputPins[2]?.value ?? '16';
-      const tx = b.digitalOutputPins[2]?.value ?? '17';
-      const srv = b.pwmPins[1]?.value ?? '4';
+      const tx = availablePin(b.digitalOutputPins, 2, [rx]);
+      const srv = availablePin(b.pwmPins, 1, [rx, tx]);
       return programLoop(
         [blk('esp32_servo_angle', { PIN: srv }, { ANGLE: num(0) }), printText('Fingerprint Smart Lock Ready')],
         [
@@ -835,7 +893,7 @@ export const ADVANCED_MODULE_SAMPLES: SampleProject[] = [
     buildWorkspaceState: (b) => {
       const pRadar = b.digitalInputPins[1]?.value ?? '5';
       const pVib = b.digitalInputPins[2]?.value ?? '18';
-      const buz = b.digitalOutputPins[1]?.value ?? '4';
+      const buz = availablePin(b.digitalOutputPins, 1, [pRadar, pVib]);
       return programLoop(
         [printText('Dual Radar + Vibration Security Armed')],
         [
@@ -869,7 +927,7 @@ export const ADVANCED_MODULE_SAMPLES: SampleProject[] = [
     buildWorkspaceState: (b) => {
       const sck = b.digitalOutputPins[0]?.value ?? '2';
       const cs = b.digitalOutputPins[1]?.value ?? '4';
-      const so = b.digitalInputPins[1]?.value ?? '5';
+      const so = availablePin(b.digitalInputPins, 1, [sck, cs]);
       const relay = b.digitalOutputPins[2]?.value ?? '18';
       return programLoop(
         [printText('MAX6675 Kiln Thermostat Ready')],

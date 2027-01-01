@@ -73,7 +73,7 @@ export function FirmwareModal({
     setLogs((prev) => [...prev, line]);
   };
 
-  const handleFlash = async (useLocalBundle: boolean, forceRequestPort = false) => {
+  const handleFlash = async (useLocalBundle: boolean, forceRequestPort = false, flashBaudrate = baudrate) => {
     setError(null);
     setDone(false);
     setProgress(0);
@@ -86,6 +86,8 @@ export function FirmwareModal({
 
     try {
       setFlashing(true);
+
+      const port = !forceRequestPort && existingPort ? existingPort : await navigator.serial.requestPort();
 
       // Always release any Serial Monitor lock unconditionally so Windows frees COMx
       appendLog(t.logDisconnectingSerial);
@@ -109,10 +111,9 @@ export function FirmwareModal({
       const flashedPort = await flashMicroPythonFirmware({
         board,
         firmwareBytes,
-        existingPort,
-        forceRequestPort,
+        existingPort: port,
         eraseAll,
-        baudrate,
+        baudrate: flashBaudrate,
         language,
         onLog: appendLog,
         onProgress: setProgress,
@@ -448,7 +449,7 @@ export function FirmwareModal({
                       disabled={flashing || (!selectedFile && !hasLocalBundle)}
                       onClick={() => {
                         setBaudrate(115200);
-                        void handleFlash(!selectedFile && hasLocalBundle, true);
+                        void handleFlash(!selectedFile && hasLocalBundle, true, 115200);
                       }}
                       className="inline-flex items-center gap-1.5 rounded bg-[#DC2626] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
                     >

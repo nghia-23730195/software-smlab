@@ -1,5 +1,7 @@
 export type BoardId =
   | 'esp32-devkit'
+  | 'nodemcu-32s'
+  | 'lolin32-lite'
   | 'esp32-s3'
   | 'esp32-c3'
   | 'esp32-s2'

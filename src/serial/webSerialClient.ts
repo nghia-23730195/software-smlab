@@ -46,15 +46,15 @@ export function formatSerialOpenError(err: unknown, lang: 'vi' | 'en' = 'vi'): s
   }
   if (lang === 'en') {
     return (
-      'Unable to open the USB COM port on Windows because it is currently locked by another app or driver. ' +
+      'Unable to open the USB COM port. ' +
       'Please: (1) Close any open Serial Monitor in VS Code / PlatformIO / Arduino IDE / Thonny or other browser tabs, ' +
-      '(2) Unplug and replug the ESP32 USB cable, then click "Reselect USB Port & Flash".'
+      '(2) Unplug and replug the ESP32 USB cable, then click "Reselect USB Port & Flash". ' + raw
     );
   }
   return (
-    'Không thể mở cổng COM trên Windows do cổng đang bị ứng dụng khác chiếm giữ! ' +
+    'Không mở được cổng COM. ' +
     'Cách xử lý ngay: (1) Đóng Serial Monitor đang mở trong VS Code / PlatformIO / Arduino IDE / Thonny hoặc tab trình duyệt khác; ' +
-    '(2) Rút cáp USB ESP32 ra cắm lại, rồi nhấn nút "Chọn lại cổng USB & Nạp".'
+    '(2) Rút cáp USB ESP32 ra cắm lại, rồi nhấn nút "Chọn lại cổng USB & Nạp". ' + raw
   );
 }
 
@@ -105,7 +105,7 @@ export class WebSerialClient implements ReplTransport {
   private statusListeners = new Set<StatusListener>();
   private decoder = new TextDecoder();
   private encoder = new TextEncoder();
-  private hotplugBound = false;
+  private hotplugEvents = new AbortController();
   private autoConnectEnabled = true;
 
   constructor() {
@@ -113,8 +113,7 @@ export class WebSerialClient implements ReplTransport {
   }
 
   private bindHotplugEvents(): void {
-    if (this.hotplugBound || !isWebSerialSupported()) return;
-    this.hotplugBound = true;
+    if (!isWebSerialSupported()) return;
 
     navigator.serial.addEventListener('connect', (event) => {
       if (!this.autoConnectEnabled || this.isConnected() || this.status === 'connecting') return;
@@ -122,7 +121,7 @@ export class WebSerialClient implements ReplTransport {
       if (port) {
         void this.openAuthorizedPort(port, 115200).catch(() => {});
       }
-    });
+    }, { signal: this.hotplugEvents.signal });
 
     navigator.serial.addEventListener('disconnect', (event) => {
       const lostPort = (event.target as SerialPort | null) ?? null;
@@ -130,7 +129,13 @@ export class WebSerialClient implements ReplTransport {
         this.emitData('\r\n[Đã rút cáp USB — chờ cắm lại để tự kết nối]\r\n');
         void this.disconnect(0);
       }
-    });
+    }, { signal: this.hotplugEvents.signal });
+  }
+
+  dispose(): Promise<void> {
+    this.autoConnectEnabled = false;
+    this.hotplugEvents.abort();
+    return this.disconnect();
   }
 
   setAutoConnectEnabled(enabled: boolean): void {
@@ -157,6 +162,7 @@ export class WebSerialClient implements ReplTransport {
     }
     try {
       const ports = await navigator.serial.getPorts();
+      if (!this.autoConnectEnabled || this.status !== 'disconnected') return false;
       const preferred = this.pickPreferredPort(ports);
       if (!preferred) return false;
       await this.openAuthorizedPort(preferred, baudRate);
@@ -288,8 +294,7 @@ export class WebSerialClient implements ReplTransport {
           : 'Cổng Serial đã kết nối';
       this.setStatus('connected', label);
 
-      await sleep(120);
-      await this.writeBytes(new Uint8Array([0x0d, 0x03])).catch(() => {});
+      // Opening the monitor must leave main.py running. REPL commands interrupt explicitly.
     } catch (err) {
       this.port = null;
       this.setStatus('disconnected');
@@ -317,34 +322,7 @@ export class WebSerialClient implements ReplTransport {
    */
   async ensureConnected(baudRate = 115200): Promise<void> {
     if (this.isConnected()) return;
-    if (!isWebSerialSupported()) {
-      throw new Error('Trình duyệt không hỗ trợ Web Serial API. Vui lòng dùng Google Chrome hoặc Microsoft Edge.');
-    }
-
-    this.autoConnectEnabled = true;
-
-    if (this.lastSelectedPort) {
-      try {
-        await this.openAuthorizedPort(this.lastSelectedPort, baudRate);
-        return;
-      } catch {
-        this.lastSelectedPort = null;
-      }
-    }
-
-    const authorizedPorts = await navigator.serial.getPorts().catch(() => [] as SerialPort[]);
-    const preferred = this.pickPreferredPort(authorizedPorts);
-    if (preferred) {
-      try {
-        await this.openAuthorizedPort(preferred, baudRate);
-        return;
-      } catch {
-        // Fall through to interactive port picker if cached port cannot open
-      }
-    }
-
-    const pickedPort = await navigator.serial.requestPort();
-    await this.openAuthorizedPort(pickedPort, baudRate);
+    await this.connect(baudRate);
   }
 
   private async readLoop(): Promise<void> {

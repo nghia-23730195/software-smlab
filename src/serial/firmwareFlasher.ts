@@ -50,6 +50,7 @@ export class WindowsSafeTransport extends Transport {
           await forceCloseSerialPort(this.device, waitMs);
           continue;
         }
+        if (isPortOpenError(err)) throw new Error(formatSerialOpenError(err, this.lang));
         throw err;
       }
     }
@@ -186,11 +187,6 @@ export async function flashMicroPythonFirmware(options: FlashFirmwareOptions): P
     );
     await loader.after('hard_reset');
     return port;
-  } catch (err) {
-    if (isPortOpenError(err)) {
-      throw new Error(formatSerialOpenError(err, language));
-    }
-    throw err;
   } finally {
     await transport.disconnect().catch(() => {});
   }
