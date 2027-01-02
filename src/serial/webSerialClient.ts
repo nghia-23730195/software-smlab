@@ -1,5 +1,5 @@
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'busy';
-export type ConnectionMode = 'usb' | 'wifi';
+export type ConnectionMode = 'usb' | 'wifi' | 'ble';
 
 export type DataListener = (chunk: string) => void;
 export type StatusListener = (status: ConnectionStatus, detail?: string) => void;

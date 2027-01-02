@@ -2,6 +2,7 @@ import { AlertTriangle, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBoardById, setActiveBoard, type BoardId } from './boards';
 import { BlocklyWorkspace, type BlocklyWorkspaceHandle } from './components/BlocklyWorkspace';
+import { BluetoothOtaModal } from './components/BluetoothOtaModal';
 import { CodePanel } from './components/CodePanel';
 import { FirmwareModal } from './components/FirmwareModal';
 import { HeaderBar, type WorkspaceViewMode } from './components/HeaderBar';
@@ -24,9 +25,9 @@ import {
 } from './projects/serializer';
 import {
   MicroPythonRepl,
-  NoMicroPythonError,
   type WirelessBootConfig,
 } from './serial/micropythonRepl';
+import { WebBluetoothClient, type WebBluetoothConnectOptions } from './serial/webBluetoothClient';
 import { WebReplClient } from './serial/webReplClient';
 import {
   isWebSerialSupported,
@@ -120,8 +121,8 @@ export function App() {
   const [paneSizes, setPaneSizes] = useState<SavedPaneSizes>(() => loadSavedPaneSizes());
   const centerSplitAreaRef = useRef<HTMLDivElement | null>(null);
   const [showFirmwareModal, setShowFirmwareModal] = useState<boolean>(false);
-  const [missingMpPrompt, setMissingMpPrompt] = useState<boolean>(false);
   const [showWirelessModal, setShowWirelessModal] = useState<boolean>(false);
+  const [showBluetoothModal, setShowBluetoothModal] = useState<boolean>(false);
 
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>('usb');
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
@@ -134,6 +135,7 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const serialClientRef = useRef<WebSerialClient | null>(null);
   const wifiClientRef = useRef<WebReplClient | null>(null);
+  const bleClientRef = useRef<WebBluetoothClient | null>(null);
   const replRef = useRef<MicroPythonRepl | null>(null);
 
   const board = useMemo(() => getBoardById(boardId), [boardId]);
@@ -187,13 +189,15 @@ export function App() {
     serialClientRef.current?.setAutoConnectEnabled(!showFirmwareModal);
   }, [showFirmwareModal]);
 
-  // Initialize USB WebSerialClient, Wi-Fi WebReplClient & MicroPythonRepl
+  // Initialize USB WebSerialClient, Wi-Fi WebReplClient, BLE WebBluetoothClient & MicroPythonRepl
   useEffect(() => {
     const usbClient = new WebSerialClient();
     const wifiClient = new WebReplClient();
+    const bleClient = new WebBluetoothClient();
     const repl = new MicroPythonRepl(usbClient);
     serialClientRef.current = usbClient;
     wifiClientRef.current = wifiClient;
+    bleClientRef.current = bleClient;
     replRef.current = repl;
 
     const appendSerialChunk = (chunk: string) => {
@@ -209,6 +213,7 @@ export function App() {
 
     const offUsbData = usbClient.onData(appendSerialChunk);
     const offWifiData = wifiClient.onData(appendSerialChunk);
+    const offBleData = bleClient.onData(appendSerialChunk);
 
     const offUsbStatus = usbClient.onStatusChange((status, detail) => {
       if (repl.getTransport().mode === 'usb') {
@@ -226,16 +231,27 @@ export function App() {
       }
     });
 
+    const offBleStatus = bleClient.onStatusChange((status, detail) => {
+      if (repl.getTransport().mode === 'ble') {
+        setConnectionMode('ble');
+        setConnectionStatus(status);
+        setConnectionDetail(detail);
+      }
+    });
+
     // Proactively connect to previously authorized USB port if plugged in!
     void usbClient.tryAutoConnect(115200);
 
     return () => {
       offUsbData();
       offWifiData();
+      offBleData();
       offUsbStatus();
       offWifiStatus();
+      offBleStatus();
       void usbClient.disconnect(0);
       void wifiClient.disconnect();
+      void bleClient.disconnect();
     };
   }, []);
 
@@ -279,6 +295,9 @@ export function App() {
         if (wifiClient?.isConnected()) {
           await wifiClient.disconnect();
         }
+        if (bleClientRef.current?.isConnected()) {
+          await bleClientRef.current.disconnect();
+        }
         repl.setTransport(usbClient);
         setConnectionMode('usb');
         await usbClient.connect(115200);
@@ -301,6 +320,9 @@ export function App() {
 
     if (usbClient?.isConnected()) {
       await usbClient.disconnect();
+    }
+    if (bleClientRef.current?.isConnected()) {
+      await bleClientRef.current.disconnect();
     }
     repl.setTransport(wifiClient);
     setConnectionMode('wifi');
@@ -329,6 +351,49 @@ export function App() {
     await repl.provisionWirelessOta(config, otaPass);
   };
 
+  const handleConnectBleOta = async (options: WebBluetoothConnectOptions) => {
+    const usbClient = serialClientRef.current;
+    const wifiClient = wifiClientRef.current;
+    const bleClient = bleClientRef.current;
+    const repl = replRef.current;
+    if (!bleClient || !repl) return;
+
+    if (usbClient?.isConnected()) {
+      usbClient.setAutoConnectEnabled(false);
+      await usbClient.disconnect();
+    }
+    if (wifiClient?.isConnected()) {
+      await wifiClient.disconnect();
+    }
+    repl.setTransport(bleClient);
+    setConnectionMode('ble');
+    await bleClient.connect(options);
+    setShowSerialMonitor(true);
+    showToast(
+      'success',
+      language === 'en'
+        ? `Connected via Bluetooth to ${bleClient.getDeviceLabel()}!`
+        : `Đã kết nối Bluetooth tới ${bleClient.getDeviceLabel()}!`,
+    );
+  };
+
+  const handleDisconnectBleOta = async () => {
+    const bleClient = bleClientRef.current;
+    if (!bleClient) return;
+    await bleClient.disconnect();
+    showToast('info', language === 'en' ? 'Bluetooth disconnected.' : 'Đã ngắt kết nối Bluetooth.');
+  };
+
+  const handleProvisionUsbBle = async (deviceName: string): Promise<string> => {
+    const usbClient = serialClientRef.current;
+    const repl = replRef.current;
+    if (!usbClient || !repl) throw new Error('Serial client unavailable');
+    repl.setTransport(usbClient);
+    setConnectionMode('usb');
+    setShowSerialMonitor(true);
+    return repl.provisionBluetoothOta(deviceName);
+  };
+
   const ensureDirectConnection = async (): Promise<boolean> => {
     const repl = replRef.current;
     const usbClient = serialClientRef.current;
@@ -352,10 +417,6 @@ export function App() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes('no port selected')) return;
-      if (err instanceof NoMicroPythonError) {
-        setMissingMpPrompt(true);
-        setShowFirmwareModal(true);
-      }
       showToast('error', msg);
     }
   };
@@ -371,10 +432,6 @@ export function App() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes('no port selected')) return;
-      if (err instanceof NoMicroPythonError) {
-        setMissingMpPrompt(true);
-        setShowFirmwareModal(true);
-      }
       showToast('error', msg);
     }
   };
@@ -506,12 +563,12 @@ export function App() {
         onToggleSerialMonitor={() => setShowSerialMonitor((v) => !v)}
         onConnectToggle={handleConnectToggle}
         onOpenWirelessOta={() => setShowWirelessModal(true)}
+        onOpenBluetoothOta={() => setShowBluetoothModal(true)}
         onRunRam={handleRunRam}
         onUploadMainPy={handleUploadMainPy}
         onDownloadIno={handleDownloadIno}
         onStop={handleStop}
         onOpenFirmware={() => {
-          setMissingMpPrompt(false);
           setShowFirmwareModal(true);
         }}
         onSaveProject={handleSaveProject}
@@ -788,7 +845,6 @@ export function App() {
           language={language}
           board={board}
           existingPort={serialClientRef.current?.getLastPort()}
-          missingMicroPythonPrompt={missingMpPrompt}
           onDisconnectSerial={async () => {
             await serialClientRef.current?.disconnect();
           }}
@@ -797,7 +853,6 @@ export function App() {
           }}
           onReconnectAndUpload={async (flashedPort) => {
             setShowFirmwareModal(false);
-            setMissingMpPrompt(false);
             const usbClient = serialClientRef.current;
             const repl = replRef.current;
             if (!usbClient || !repl) return;
@@ -818,7 +873,6 @@ export function App() {
           }}
           onClose={() => {
             setShowFirmwareModal(false);
-            setMissingMpPrompt(false);
           }}
         />
       )}
@@ -848,6 +902,33 @@ export function App() {
           }}
           onProvisionUsbOta={handleProvisionUsbOta}
           onClose={() => setShowWirelessModal(false)}
+        />
+      )}
+
+      {showBluetoothModal && (
+        <BluetoothOtaModal
+          language={language}
+          board={board}
+          isBleConnected={
+            connectionMode === 'ble' && (connectionStatus === 'connected' || connectionStatus === 'busy')
+          }
+          connectedDeviceName={bleClientRef.current?.getDeviceLabel() || 'ESP32'}
+          isUsbConnected={
+            connectionMode === 'usb' && (connectionStatus === 'connected' || connectionStatus === 'busy')
+          }
+          onConnectBle={handleConnectBleOta}
+          onDisconnectBle={handleDisconnectBleOta}
+          onConnectUsb={async () => {
+            const usbClient = serialClientRef.current;
+            const repl = replRef.current;
+            if (!usbClient || !repl) return;
+            repl.setTransport(usbClient);
+            setConnectionMode('usb');
+            await usbClient.ensureConnected(115200);
+            setShowSerialMonitor(true);
+          }}
+          onProvisionUsbBle={handleProvisionUsbBle}
+          onClose={() => setShowBluetoothModal(false)}
         />
       )}
 

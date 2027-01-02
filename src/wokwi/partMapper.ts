@@ -118,7 +118,7 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   if (t === 'esp32_adc_read' || t === 'esp32_potentiometer_read') {
     return { tag: 'wokwi-potentiometer' };
   }
-  if (t === 'esp32_ldr_read' || t === 'esp32_bh1750_read' || t === 'esp32_uv_read') {
+  if (t === 'esp32_ldr_read' || t === 'esp32_ldr_digital_read' || t === 'esp32_bh1750_read' || t === 'esp32_uv_read') {
     return { tag: 'wokwi-photoresistor-sensor' };
   }
   if (t === 'esp32_pir_motion' || t === 'esp32_radar_motion') {

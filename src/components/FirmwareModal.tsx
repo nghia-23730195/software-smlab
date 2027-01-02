@@ -9,7 +9,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BoardConfig } from '../boards';
 import { getTranslations, type Language } from '../i18n';
 import { flashMicroPythonFirmware } from '../serial/firmwareFlasher';
@@ -19,7 +19,6 @@ interface FirmwareModalProps {
   language: Language;
   board: BoardConfig;
   existingPort?: SerialPort | null;
-  missingMicroPythonPrompt?: boolean;
   onDisconnectSerial: () => Promise<void>;
   onPortSelected?: (port: SerialPort) => void;
   onReconnectAndUpload?: (flashedPort?: SerialPort) => Promise<void>;
@@ -30,7 +29,6 @@ export function FirmwareModal({
   language,
   board,
   existingPort,
-  missingMicroPythonPrompt,
   onDisconnectSerial,
   onPortSelected,
   onReconnectAndUpload,
@@ -47,6 +45,9 @@ export function FirmwareModal({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
+  const [confirmBoot, setConfirmBoot] = useState<{ ready: () => void; cancel: () => void } | null>(null);
+  const lastPort = useRef<SerialPort | null>(null);
+  const bootSyncFailed = /failed to connect with the device/i.test(error ?? '');
   const t = getTranslations(language).firmwareModal;
 
   useEffect(() => {
@@ -73,7 +74,7 @@ export function FirmwareModal({
     setLogs((prev) => [...prev, line]);
   };
 
-  const handleFlash = async (useLocalBundle: boolean, forceRequestPort = false, flashBaudrate = baudrate) => {
+  const handleFlash = async (useLocalBundle: boolean, forceRequestPort = false, flashBaudrate = baudrate, manualBoot = false) => {
     setError(null);
     setDone(false);
     setProgress(0);
@@ -87,7 +88,9 @@ export function FirmwareModal({
     try {
       setFlashing(true);
 
-      const port = !forceRequestPort && existingPort ? existingPort : await navigator.serial.requestPort();
+      const preferredPort = manualBoot ? lastPort.current : existingPort;
+      const port = (!forceRequestPort && preferredPort) || await navigator.serial.requestPort();
+      lastPort.current = port;
 
       // Always release any Serial Monitor lock unconditionally so Windows frees COMx
       appendLog(t.logDisconnectingSerial);
@@ -113,6 +116,14 @@ export function FirmwareModal({
         firmwareBytes,
         existingPort: port,
         eraseAll,
+        manualBoot,
+        waitForManualBoot: () => new Promise<void>((resolve, reject) => {
+          appendLog(language === 'en' ? 'Manual BOOT: waiting for BOOT + EN on the open port.' : 'BOOT thủ công: đang giữ cổng mở, chờ thao tác BOOT + EN.');
+          setConfirmBoot({
+            ready: () => { appendLog('BOOT: manual → SYNC'); setConfirmBoot(null); resolve(); },
+            cancel: () => { setConfirmBoot(null); reject(new DOMException('Cancelled', 'AbortError')); },
+          });
+        }),
         baudrate: flashBaudrate,
         language,
         onLog: appendLog,
@@ -133,7 +144,7 @@ export function FirmwareModal({
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (!msg.toLowerCase().includes('no port selected')) {
+      if (!(err instanceof DOMException && err.name === 'AbortError') && !msg.toLowerCase().includes('no port selected')) {
         setError(msg);
         appendLog(`Error: ${msg}`);
       }
@@ -164,24 +175,6 @@ export function FirmwareModal({
         </div>
 
         <div className="space-y-3.5 overflow-y-auto p-5 text-sm">
-          {missingMicroPythonPrompt && (
-            <div className="flex items-start gap-2 rounded-md border border-[#F59E0B] bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
-              <div>
-                <p className="font-semibold">
-                  {language === 'en'
-                    ? 'First-time board setup (or Arduino C++ detected on ESP32)!'
-                    : 'Mạch mới hoặc đang chứa code Arduino C++ — cài MicroPython trực tiếp từ web!'}
-                </p>
-                <p className="mt-0.5">
-                  {language === 'en'
-                    ? 'Click "1-Click Flash & Upload" below. The browser will install MicroPython and automatically upload your program in ~15 seconds.'
-                    : 'Chỉ cần nhấn nút "Nạp 1 chạm" màu xanh bên dưới — website sẽ tự cài MicroPython và tự nạp luôn chương trình của bạn trong ~15 giây (không cần phần mềm ngoài).'}
-                </p>
-              </div>
-            </div>
-          )}
-
           {board.flashMethod !== 'esptool' ? (
             <div className="space-y-2.5 rounded-md border border-[#E2E5E0] bg-[#FAFBF9] p-4 text-xs text-[#2F3331]">
               {board.flashMethod === 'uf2' ? (
@@ -437,11 +430,18 @@ export function FirmwareModal({
                 </div>
               )}
 
+              {confirmBoot && <div className="space-y-2 rounded border p-3 text-sm">
+                <p>{language === 'en' ? 'USB is open. Hold BOOT, press and release EN (RESET), then release BOOT.' : 'Cổng USB đang mở. Giữ BOOT, nhấn rồi thả EN (RESET), sau đó thả BOOT.'}</p>
+                <button type="button" className="rounded bg-teal-700 px-3 py-1.5 text-white" onClick={confirmBoot.ready}>{language === 'en' ? 'Connect to bootloader' : 'Kết nối bootloader'}</button>
+                <button type="button" className="ml-2 px-2" onClick={confirmBoot.cancel}>{language === 'en' ? 'Cancel' : 'Hủy'}</button>
+              </div>}
               {error && (
                 <div className="space-y-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
                   <div className="flex items-start gap-2">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
-                    <span className="leading-relaxed">{error}</span>
+                    <span className="leading-relaxed">{bootSyncFailed
+                      ? (language === 'en' ? 'USB opened but the bootloader did not reply. Use manual boot mode below.' : 'Đã mở được cổng USB nhưng bootloader chưa trả lời. Chọn chế độ BOOT thủ công bên dưới.')
+                      : error}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pl-6">
                     <button
@@ -449,13 +449,13 @@ export function FirmwareModal({
                       disabled={flashing || (!selectedFile && !hasLocalBundle)}
                       onClick={() => {
                         setBaudrate(115200);
-                        void handleFlash(!selectedFile && hasLocalBundle, true, 115200);
+                        void handleFlash(!selectedFile && hasLocalBundle, !bootSyncFailed, 115200, bootSyncFailed);
                       }}
                       className="inline-flex items-center gap-1.5 rounded bg-[#DC2626] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                       <span>
-                        {language === 'en'
+                        {bootSyncFailed ? (language === 'en' ? 'Manual BOOT mode' : 'Vào BOOT thủ công') : language === 'en'
                           ? 'Reselect USB Port & Flash (Safe 115200)'
                           : 'Chọn lại cổng USB & Nạp (Chế độ ổn định 115200)'}
                       </span>

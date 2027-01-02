@@ -286,6 +286,8 @@ export interface Translations {
     soilTip: string;
     waterLabel: string;
     waterTip: string;
+    ldrDigitalLabel: string;
+    ldrDigitalTip: string;
     ldrLabel: string;
     ldrTip: string;
     bh1750Label: string;
@@ -635,7 +637,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       soilTip: 'Đọc phần trăm độ ẩm đất (0% = khô, 100% = ướt) từ cảm biến độ ẩm đất.',
       waterLabel: 'Mực nước / Cảm biến mưa (%) chân ADC',
       waterTip: 'Đọc mức nước hoặc độ ướt cảm biến mưa (0–100%).',
-      ldrLabel: 'Quang trở Photoresistor (%) chân ADC',
+      ldrDigitalLabel: 'Ánh sáng D/DO (0 hoặc 1) chân',
+      ldrDigitalTip: 'Đọc mức logic tại D/DO. Chỉnh biến trở trên module để đặt ngưỡng chuyển mức.',
+      ldrLabel: 'Ánh sáng A/AO (% ADC) chân',
       ldrTip: 'Đo cường độ ánh sáng môi trường (0–100%) từ cảm biến quang trở Photoresistor / LDR.',
       bh1750Label: 'Ánh sáng BH1750 (Lux) I2C',
       bh1750Tip: 'Đo cường độ ánh sáng chính xác theo đơn vị Lux từ cảm biến BH1750 qua I2C.',
@@ -981,7 +985,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       soilTip: 'Read soil moisture percentage (0% = dry, 100% = wet) from a soil moisture sensor.',
       waterLabel: 'Water / Rain Level (%) ADC pin',
       waterTip: 'Read water level or rain wetness percentage (0–100%).',
-      ldrLabel: 'Photoresistor Light (%) ADC pin',
+      ldrDigitalLabel: 'Light D/DO (0 or 1) pin',
+      ldrDigitalTip: 'Read the D/DO logic level. Adjust the module trimmer to change the switching threshold.',
+      ldrLabel: 'Light A/AO (% ADC) pin',
       ldrTip: 'Measure ambient light intensity (0–100%) using a Photoresistor / LDR sensor.',
       bh1750Label: 'BH1750 Light (Lux) I2C',
       bh1750Tip: 'Measure ambient illuminance in Lux using a BH1750 I2C light sensor.',

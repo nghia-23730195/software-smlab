@@ -38,6 +38,7 @@ export interface BoardConfig {
   adcStyle: AdcStyle;
   flashMethod: FlashMethod;
   supportsWifi: boolean;
+  supportsBle?: boolean;
   defaultI2c: { sda: string; scl: string };
   digitalOutputPins: PinOption[];
   digitalInputPins: PinOption[];

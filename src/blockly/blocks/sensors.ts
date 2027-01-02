@@ -114,6 +114,16 @@ export function registerMarketSensorBlocks(): void {
     },
   };
 
+  Blockly.Blocks['esp32_ldr_digital_read'] = {
+    init(this: Blockly.Block) {
+      const t = getTranslations().blocks;
+      this.appendDummyInput().appendField(t.ldrDigitalLabel).appendField(digitalInPinField(), 'PIN');
+      this.setOutput(true, 'Number');
+      this.setStyle('sensor_blocks');
+      this.setTooltip(t.ldrDigitalTip);
+    },
+  };
+
   Blockly.Blocks['esp32_bh1750_read'] = {
     init(this: Blockly.Block) {
       const t = getTranslations().blocks;

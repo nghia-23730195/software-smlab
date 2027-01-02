@@ -12,6 +12,7 @@ export const esp32Devkit: BoardConfig = {
   adcStyle: 'esp32',
   flashMethod: 'esptool',
   supportsWifi: true,
+  supportsBle: true,
   defaultI2c: { sda: '21', scl: '22' },
   digitalOutputPins: [
     { label: 'GPIO 2 (LED)', value: '2' },

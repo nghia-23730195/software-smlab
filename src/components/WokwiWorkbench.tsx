@@ -1,3 +1,4 @@
+import { LightPinLabels } from './LightPinLabels';
 import { CustomBreakoutSvgContent } from './CustomBreakoutSvg';
 import type { ConnectedModule } from '../wiring/extractConnections';
 import { routeJumper, type Body } from '../wokwi/routeJumper';
@@ -1167,6 +1168,12 @@ export function WokwiWorkbench({
                   }
                 />
               </div>
+              {part.tag === 'wokwi-photoresistor-sensor' && (
+                <svg aria-hidden="true" width="1" height="1" className="pointer-events-none absolute z-20 overflow-visible"
+                  style={{ left: part.x, top: part.y + 19 }}>
+                  <LightPinLabels pins={pinRegistry[part.id] ?? []} />
+                </svg>
+              )}
               {renderPinHotspots(part.id, part.label, { x: part.x, y: part.y + 19 })}
             </div>
           ))}

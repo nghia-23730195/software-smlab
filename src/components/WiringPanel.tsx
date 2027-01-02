@@ -1,3 +1,4 @@
+import { LightPinLabels } from './LightPinLabels';
 import { Download, Maximize2, Minimize2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { BoardConfig } from '../boards';
@@ -291,7 +292,7 @@ export function SchematicSvg({
       </g>
 
       {/* Connected Modules (exact same Wokwi component stills / CustomBreakoutSvg as WokwiWorkbench) */}
-      {scene.renderedParts.map(({ part, mod, width, height, imageYOffset }) => {
+      {scene.renderedParts.map(({ part, mod, width, height, imageYOffset, pins }) => {
         const isHighlighted = hoveredId === mod.id;
         const isDimmed = hoveredId !== null && hoveredId !== mod.id;
         const preview = part.isCustomBreakout ? undefined : partPreview(part.tag);
@@ -356,6 +357,9 @@ export function SchematicSvg({
                   pins={part.breakoutPins ?? mod.wires.map((w) => w.modulePin)}
                 />
               </g>
+            )}
+            {part.tag === 'wokwi-photoresistor-sensor' && (
+              <g transform={`translate(${part.x}, ${part.y + LABEL_H})`}><LightPinLabels pins={pins} /></g>
             )}
           </g>
         );

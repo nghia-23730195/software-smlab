@@ -590,6 +590,10 @@ export function extractWiringConnections(
       case 'esp32_water_level_read':
         add3WireSensor(`water_${analogPin('PIN')}`, type, L('Cảm biến Mực nước / Mưa', 'Water / Rain Sensor'), 'AO / S', analogPin('PIN'), vLogic, L('Tránh để nước dính vào phần linh kiện điện tử phía trên bảng mạch.', 'Keep the top electronic header dry above water.'));
         break;
+      case 'esp32_ldr_digital_read':
+        add3WireSensor(`ldr_do_${f('PIN', defaultIn)}`, type, L('Module ánh sáng LDR', 'LDR light module'), 'DO', f('PIN', defaultIn), vLogic,
+          L('D/DO → GPIO. Chỉnh biến trở để đặt ngưỡng. Có thể để trống A/AO.', 'D/DO → GPIO. Adjust the trimmer to set the threshold. A/AO can remain disconnected.'));
+        break;
       case 'esp32_ldr_read':
         add3WireSensor(`ldr_${analogPin('PIN')}`, type, L('Quang trở LDR', 'LDR Light Sensor'), 'AO', analogPin('PIN'), vLogic, L('Nối chân AO để đọc mức sáng liên tục 0–100%.', 'Use the AO pin for continuous 0–100% brightness readings.'));
         break;

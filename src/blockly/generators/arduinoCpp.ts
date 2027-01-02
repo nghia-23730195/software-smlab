@@ -143,6 +143,8 @@ function registerArduinoBlocks(): void {
     return [`digitalRead(${pin})`, ORDER_ATOMIC];
   };
 
+  arduinoGen.forBlock['esp32_ldr_digital_read'] = arduinoGen.forBlock['esp32_digital_read'];
+
   arduinoGen.forBlock['esp32_button_pressed'] = (block) => {
     const pin = block.getFieldValue('PIN');
     arduinoGen.addSetup(`pin_pu_${pin}`, `pinMode(${pin}, INPUT_PULLUP);`);

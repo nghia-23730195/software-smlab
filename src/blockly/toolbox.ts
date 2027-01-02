@@ -82,6 +82,7 @@ export function getStemToolbox(lang: Language): StemToolbox {
           { kind: 'block', type: 'esp32_flame_detected' },
           { kind: 'block', type: 'esp32_flame_analog_read' },
           { kind: 'block', type: 'esp32_ldr_read' },
+          { kind: 'block', type: 'esp32_ldr_digital_read' },
         ],
       },
       // =====================================================================

@@ -65,6 +65,8 @@ export function registerMicroPythonGenerators(): void {
     return [`_pin_in_${pin}.value()`, Order.FUNCTION_CALL];
   };
 
+  pythonGenerator.forBlock['esp32_ldr_digital_read'] = pythonGenerator.forBlock['esp32_digital_read'];
+
   pythonGenerator.forBlock['esp32_button_pressed'] = (block) => {
     addDef('import_pin', 'from machine import Pin');
     const pin = block.getFieldValue('PIN');

@@ -12,6 +12,7 @@ export const esp32S3: BoardConfig = {
   adcStyle: 'esp32',
   flashMethod: 'esptool',
   supportsWifi: true,
+  supportsBle: true,
   defaultI2c: { sda: '8', scl: '9' },
   digitalOutputPins: [
     { label: 'GPIO 48 (LED/RGB)', value: '48' },

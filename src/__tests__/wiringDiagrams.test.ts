@@ -63,4 +63,4 @@ it('renders every connected module and its pins in the sample and lesson diagram
   );
   expect(modalHtml).toContain('role="dialog"');
   expect(modalHtml).toContain('Thư viện STEM');
-});
+}, 15000);

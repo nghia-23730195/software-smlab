@@ -20,11 +20,20 @@ function sleep(ms: number): Promise<void> {
  * off from Serial Monitor and when esptool-js reopens the port for high-speed baudrate.
  */
 export class WindowsSafeTransport extends Transport {
+  receivedSerialData = false;
+
+  override appendArray(first: Uint8Array, second: Uint8Array): Uint8Array {
+    if (first.length || second.length) this.receivedSerialData = true;
+    return super.appendArray(first, second);
+  }
+
   private onRetryLog?: (line: string) => void;
+  private afterFirstOpen?: () => Promise<void>;
   private lang: Language;
 
-  constructor(device: SerialPort, lang: Language = 'vi', onRetryLog?: (line: string) => void) {
+  constructor(device: SerialPort, lang: Language = 'vi', onRetryLog?: (line: string) => void, afterFirstOpen?: () => Promise<void>) {
     super(device, false);
+    this.afterFirstOpen = afterFirstOpen;
     this.lang = lang;
     this.onRetryLog = onRetryLog;
   }
@@ -38,7 +47,7 @@ export class WindowsSafeTransport extends Transport {
     for (let attempt = 0; ; attempt += 1) {
       try {
         await super.connect(baud, serialOptions);
-        return;
+        break;
       } catch (err) {
         if (attempt < retryDelays.length && isPortOpenError(err)) {
           const waitMs = retryDelays[attempt];
@@ -54,6 +63,9 @@ export class WindowsSafeTransport extends Transport {
         throw err;
       }
     }
+    const ready = this.afterFirstOpen;
+    this.afterFirstOpen = undefined;
+    if (ready) await ready();
   }
 
   override async disconnect(): Promise<void> {
@@ -62,11 +74,31 @@ export class WindowsSafeTransport extends Transport {
   }
 }
 
+/** Switch to a manual reset on the open port, before esptool discards the sync failure. */
+export class GuidedBootLoader extends ESPLoader {
+  private failedAttempts = 0;
+  waitForBoot?: () => Promise<void>;
+
+  override async _connectAttempt(...args: Parameters<ESPLoader['_connectAttempt']>): Promise<string> {
+    const result = await super._connectAttempt(...args);
+    if (result === 'success' || args[0] === 'no_reset' || !this.waitForBoot) return result;
+    if (++this.failedAttempts < 2) return result;
+    const wait = this.waitForBoot;
+    this.waitForBoot = undefined;
+    await wait();
+    const manualResult = await super._connectAttempt('no_reset', null);
+    if (manualResult !== 'success') throw new Error('Failed to connect with the device');
+    return manualResult;
+  }
+}
+
 export interface FlashFirmwareOptions {
   board: BoardConfig;
   firmwareBytes: Uint8Array;
   existingPort?: SerialPort | null;
   forceRequestPort?: boolean;
+  manualBoot?: boolean;
+  waitForManualBoot?: () => Promise<void>;
   eraseAll?: boolean;
   baudrate?: number;
   language?: Language;
@@ -123,7 +155,7 @@ export async function flashMicroPythonFirmware(options: FlashFirmwareOptions): P
     await sleep(250);
   }
 
-  const transport = new WindowsSafeTransport(port, language, onLog);
+  const transport = new WindowsSafeTransport(port, language, onLog, options.manualBoot ? options.waitForManualBoot : undefined);
 
   const terminal = {
     clean() {
@@ -139,19 +171,26 @@ export async function flashMicroPythonFirmware(options: FlashFirmwareOptions): P
   };
 
   try {
-    const loader = new ESPLoader({
+    const loader = new GuidedBootLoader({
       transport,
       baudrate,
       romBaudrate: 115200,
       terminal,
     });
 
-    onLog(
-      language === 'en'
-        ? 'Entering ROM Bootloader (if waiting >5s, hold the BOOT button on your ESP32)...'
-        : 'Đang vào chế độ nạp ROM Bootloader (nếu chờ quá 5 giây, hãy nhấn giữ nút BOOT trên mạch)...',
-    );
-    const chip = await loader.main();
+    if (!options.manualBoot) loader.waitForBoot = options.waitForManualBoot;
+    onLog(options.manualBoot ? 'BOOT: manual' : 'BOOT: auto');
+    let chip: string;
+    try {
+      chip = await loader.main(options.manualBoot ? 'no_reset' : 'default_reset');
+    } catch (error) {
+      if (error instanceof Error && /failed to connect with the device/i.test(error.message)) {
+        onLog(transport.receivedSerialData
+          ? (language === 'en' ? 'RX: data received, no ROM sync.' : 'RX: có dữ liệu từ bo nhưng chưa đồng bộ được ROM.')
+          : (language === 'en' ? 'RX: 0 bytes received from board.' : 'RX: nhận 0 byte từ bo.'));
+      }
+      throw error;
+    }
     onLog(language === 'en' ? `Connected to chip: ${chip}` : `Đã kết nối chip: ${chip}`);
 
     onLog(

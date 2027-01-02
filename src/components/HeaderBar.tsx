@@ -1,4 +1,5 @@
 import {
+  Bluetooth,
   BookOpen,
   Cable,
   Code2,
@@ -46,6 +47,7 @@ interface HeaderBarProps {
   onToggleSerialMonitor: () => void;
   onConnectToggle: () => void;
   onOpenWirelessOta: () => void;
+  onOpenBluetoothOta?: () => void;
   onRunRam: () => void;
   onUploadMainPy: () => void;
   onDownloadIno: () => void;
@@ -93,6 +95,7 @@ export function HeaderBar({
   onToggleSerialMonitor,
   onConnectToggle,
   onOpenWirelessOta,
+  onOpenBluetoothOta,
   onRunRam,
   onUploadMainPy,
   onDownloadIno,
@@ -105,8 +108,10 @@ export function HeaderBar({
   const isConnected = connectionStatus === 'connected' || connectionStatus === 'busy';
   const isUsbActive = isConnected && connectionMode === 'usb';
   const isWifiActive = isConnected && connectionMode === 'wifi';
+  const isBleActive = isConnected && connectionMode === 'ble';
   const isBusy = connectionStatus === 'busy' || connectionStatus === 'connecting';
   const supportsMicroPythonOta = board.codeTarget === 'micropython' && board.supportsWifi;
+  const supportsBleOta = board.codeTarget === 'micropython' && Boolean(board.supportsBle);
 
   return (
     <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[#E2E5E0] bg-white px-3 py-1.5 min-[92.5rem]:h-12 min-[92.5rem]:flex-nowrap min-[92.5rem]:py-0">
@@ -231,6 +236,30 @@ export function HeaderBar({
           </button>
         )}
 
+        {supportsBleOta && onOpenBluetoothOta && (
+          <button
+            type="button"
+            onClick={onOpenBluetoothOta}
+            title={
+              language === 'en'
+                ? 'Wireless Bluetooth BLE code upload & monitor (Web Bluetooth)'
+                : 'Nạp code & xem Serial không dây qua Bluetooth BLE (Web Bluetooth)'
+            }
+            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap transition ${
+              isBleActive
+                ? 'border-[#B7DFC5] bg-[#F1FAF4] text-[#156A36] hover:bg-[#E4F5EA]'
+                : 'border-[#D8DCD6] bg-white text-[#141615] hover:bg-[#F5F6F4]'
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${isBleActive ? 'bg-[#15803D]' : 'bg-[#9CA39E]'}`}
+              aria-hidden="true"
+            />
+            <Bluetooth className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
+            <span>{isBleActive ? connectionDetail || 'Bluetooth' : 'Bluetooth'}</span>
+          </button>
+        )}
+
         <span className="h-4 w-px shrink-0 bg-[#E2E5E0]" aria-hidden="true" />
 
         {board.codeTarget === 'arduino-cpp' ? (
@@ -252,7 +281,7 @@ export function HeaderBar({
             <button
               type="button"
               onClick={onRunRam}
-              disabled={(!webSerialSupported && !isWifiActive) || isBusy}
+              disabled={(!webSerialSupported && !isWifiActive && !isBleActive) || isBusy}
               title={t.runRamTitle}
               className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#D8DCD6] bg-white px-2.5 text-xs font-medium whitespace-nowrap text-[#141615] transition hover:bg-[#F5F6F4] disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -260,16 +289,18 @@ export function HeaderBar({
               <span>{t.runRam}</span>
             </button>
 
+            {(isWifiActive || isBleActive) && (
             <button
               type="button"
               onClick={onUploadMainPy}
-              disabled={(!webSerialSupported && !isWifiActive) || isBusy}
+              disabled={(!webSerialSupported && !isWifiActive && !isBleActive) || isBusy}
               title={t.uploadBoardTitle}
               className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[#0F766E] px-3 text-xs font-semibold whitespace-nowrap text-white transition hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Upload className="h-3.5 w-3.5 shrink-0" />
-              <span>{t.uploadBoard}</span>
+              <span>{isBleActive ? 'Bluetooth OTA' : 'Wi-Fi OTA'} · main.py</span>
             </button>
+            )}
 
             <button
               type="button"
@@ -287,11 +318,12 @@ export function HeaderBar({
         <button
           type="button"
           onClick={onOpenFirmware}
+          disabled={isBusy}
           title={t.firmwareTitle}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[#4A4F4C] transition hover:bg-[#F1F3EF] hover:text-[#141615]"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[#0F766E] px-3 text-xs font-semibold whitespace-nowrap text-white transition hover:bg-[#115E59] disabled:opacity-40"
         >
           <Zap className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline min-[92.5rem]:hidden min-[115rem]:inline">{t.firmware}</span>
+          <span>{t.uploadBoard}</span>
         </button>
       </div>
 

@@ -1,5 +1,6 @@
 import * as Blockly from 'blockly';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ESPLoader } from 'esptool-js';
 import { registerEsp32Blocks } from '../blockly/blocks';
 import { generateBoardCode, generateMicroPythonCode } from '../blockly/generators';
 import { getStemToolbox } from '../blockly/toolbox';
@@ -7,8 +8,21 @@ import { BOARD_LIST, getBoardById, setActiveBoard } from '../boards';
 import { getTranslations, setActiveLanguage } from '../i18n';
 import { SAMPLE_CATEGORIES, SAMPLE_PROJECTS } from '../projects/samples';
 import { parseProjectJson, serializeProject } from '../projects/serializer';
-import { buildWirelessBootPy, MicroPythonRepl, NoMicroPythonError } from '../serial/micropythonRepl';
-import { WindowsSafeTransport } from '../serial/firmwareFlasher';
+import {
+  buildBluetoothBootBlock,
+  buildBluetoothReplPy,
+  buildWirelessBootPy,
+  MicroPythonRepl,
+  NoMicroPythonError,
+} from '../serial/micropythonRepl';
+import { GuidedBootLoader, WindowsSafeTransport } from '../serial/firmwareFlasher';
+import {
+  NUS_RX_CHAR_UUID,
+  NUS_SERVICE_UUID,
+  NUS_TX_CHAR_UUID,
+  WebBluetoothClient,
+  type BleDevice,
+} from '../serial/webBluetoothClient';
 import { WebReplClient } from '../serial/webReplClient';
 import {
   formatSerialOpenError,
@@ -211,6 +225,20 @@ describe('Bilingual i18n (VI / EN)', () => {
 
 describe('Market Sensor Suite Generators', () => {
   registerEsp32Blocks();
+
+  it('reads the light module DO as a digital input and connects its DO terminal', () => {
+    const board = setActiveBoard('esp32-devkit');
+    const state = { blocks: { languageVersion: 0, blocks: [{ type: 'esp32_serial_print',
+      inputs: { TEXT: { block: { type: 'esp32_ldr_digital_read', fields: { PIN: '27' } } } },
+    }] } };
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(state, ws);
+    expect(generateMicroPythonCode(ws, board, 'vi')).toContain('Pin(27, Pin.IN)');
+    ws.dispose();
+    const [sensor] = extractWiringConnections(state, board, 'vi');
+    expect(sensor.wires).toContainEqual(expect.objectContaining({ modulePin: 'DO', mcuPin: 'GPIO 27' }));
+    expect(mapModuleToWokwiTag(sensor).tag).toBe('wokwi-photoresistor-sensor');
+  });
 
   it('generates zero-dependency MicroPython for I2C, 1-Wire, ADC, and Digital sensors', () => {
     const devkit = setActiveBoard('esp32-devkit');
@@ -962,6 +990,38 @@ describe('Windows WebSerial COM Port Lock Teardown & Auto-Retry', () => {
     expect(mockPort.writable).toBeNull();
   });
 
+  it('tries manual sync on the same transport without another automatic reset', async () => {
+    const port = createMockWindowsSerialPort(0);
+    const loader = new GuidedBootLoader({ transport: new WindowsSafeTransport(port), baudrate: 115200 });
+    const calls: string[] = [];
+    const attempt = vi.spyOn(ESPLoader.prototype, '_connectAttempt').mockImplementation(async mode => {
+      calls.push(String(mode));
+      return mode === 'no_reset' ? 'success' : 'timeout';
+    });
+    try {
+      loader.waitForBoot = async () => { calls.push('BOOT confirmed'); };
+      await loader._connectAttempt('default_reset', null);
+      expect(await loader._connectAttempt('default_reset', null)).toBe('success');
+      expect(calls).toEqual(['default_reset', 'default_reset', 'BOOT confirmed', 'no_reset']);
+    } finally {
+      attempt.mockRestore();
+    }
+  });
+
+  it('waits for manual BOOT only after opening USB and only on the first open', async () => {
+    const port = createMockWindowsSerialPort(0);
+    let prompts = 0;
+    const transport = new WindowsSafeTransport(port, 'vi', undefined, async () => {
+      expect(port.getStats().isOpen).toBe(true);
+      prompts++;
+    });
+    await transport.connect(115200);
+    await transport.disconnect();
+    await transport.connect(115200);
+    expect(prompts).toBe(1);
+    await transport.disconnect();
+  });
+
   it('retries WindowsSafeTransport.connect() when Windows CP2102 driver delays releasing COM handle', async () => {
     const mockPort = createMockWindowsSerialPort(2);
     const retryLogs: string[] = [];
@@ -981,5 +1041,113 @@ describe('Windows WebSerial COM Port Lock Teardown & Auto-Retry', () => {
     expect(isPortOpenError(err)).toBe(true);
     expect(formatSerialOpenError(err, 'vi')).toContain('VS Code');
     expect(formatSerialOpenError(err, 'en')).toContain('Serial Monitor');
+  });
+});
+
+describe('Web Bluetooth BLE NUS Code Upload for ESP32', () => {
+  it('marks BLE-capable ESP32 boards accurately while excluding non-BLE chips (ESP32-S2 & ESP8266)', () => {
+    expect(getBoardById('esp32-devkit').supportsBle).toBe(true);
+    expect(getBoardById('nodemcu-32s').supportsBle).toBe(true);
+    expect(getBoardById('lolin32-lite').supportsBle).toBe(true);
+    expect(getBoardById('esp32-s3').supportsBle).toBe(true);
+    expect(getBoardById('esp32-c3').supportsBle).toBe(true);
+    expect(getBoardById('esp32-c6').supportsBle).toBe(true);
+    expect(getBoardById('esp32-s2').supportsBle).toBeFalsy();
+    expect(getBoardById('esp8266').supportsBle).toBeFalsy();
+  });
+
+  it('generates valid MicroPython BLE NUS os.dupterm driver & non-destructive boot.py markers', () => {
+    const driver = buildBluetoothReplPy('SMLAB-ROBOT-01');
+    expect(driver).toContain(NUS_SERVICE_UUID);
+    expect(driver).toContain(NUS_RX_CHAR_UUID);
+    expect(driver).toContain(NUS_TX_CHAR_UUID);
+    expect(driver).toContain('os.dupterm(_ble_term)');
+    expect(driver).toContain('gatts_set_buffer(self._rx_h, 256, True)');
+
+    const bootBlock = buildBluetoothBootBlock('SMLAB-ROBOT-01');
+    expect(bootBlock).toContain('# [SMLAB_BLE_START]');
+    expect(bootBlock).toContain('_ble_repl.start("SMLAB-ROBOT-01")');
+    expect(bootBlock).toContain('# [SMLAB_BLE_END]');
+  });
+
+  it('connects over BLE GATT, slices writes into 20-byte ATT packets, and uploads main.py wirelessly', async () => {
+    const writtenPackets: Uint8Array[] = [];
+    const txTarget = new EventTarget() as EventTarget & {
+      value: DataView | null;
+      startNotifications: () => Promise<unknown>;
+      stopNotifications: () => Promise<unknown>;
+    };
+    txTarget.value = null;
+    txTarget.startNotifications = async () => txTarget;
+    txTarget.stopNotifications = async () => txTarget;
+
+    const emitBleNotify = (str: string) => {
+      const encoded = new TextEncoder().encode(str);
+      txTarget.value = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
+      txTarget.dispatchEvent(new Event('characteristicvaluechanged'));
+    };
+
+    const rxChar = Object.assign(new EventTarget(), {
+      properties: { writeWithoutResponse: true },
+      startNotifications: async () => rxChar,
+      stopNotifications: async () => rxChar,
+      writeValueWithoutResponse: async (buf: BufferSource) => {
+        const view =
+          buf instanceof Uint8Array
+            ? buf
+            : new Uint8Array(buf instanceof ArrayBuffer ? buf : buf.buffer);
+        writtenPackets.push(new Uint8Array(view));
+        if (view.includes(0x01)) {
+          setTimeout(() => emitBleNotify('raw REPL; CTRL-B to exit\r\n>'), 5);
+        } else if (view.includes(0x04)) {
+          setTimeout(() => emitBleNotify('OK\x04\x04>'), 5);
+        }
+      },
+      writeValue: async () => {},
+    });
+
+    const mockDevice = Object.assign(new EventTarget(), {
+      id: 'esp32-ble-01',
+      name: 'SMLAB-ESP32',
+      gatt: {
+        connected: true,
+        connect: async function () {
+          return this;
+        },
+        disconnect: function () {
+          this.connected = false;
+        },
+        getPrimaryService: async (uuid: string) => {
+          expect(uuid).toBe(NUS_SERVICE_UUID);
+          return {
+            getCharacteristic: async (cUuid: string) => {
+              if (cUuid === NUS_RX_CHAR_UUID) return rxChar;
+              if (cUuid === NUS_TX_CHAR_UUID) return txTarget;
+              throw new Error(`Unexpected characteristic ${cUuid}`);
+            },
+          };
+        },
+      },
+    }) as unknown as BleDevice;
+
+    const bleClient = new WebBluetoothClient();
+    await bleClient.connectToDevice(mockDevice);
+    expect(bleClient.isConnected()).toBe(true);
+    expect(bleClient.getDeviceLabel()).toBe('SMLAB-ESP32');
+
+    const repl = new MicroPythonRepl(bleClient);
+    await repl.uploadMainPy('print("Hello BLE!")');
+
+    // Every BLE packet stays within the universal 20-byte ATT MTU payload limit
+    expect(writtenPackets.length).toBeGreaterThan(5);
+    expect(writtenPackets.every((pkt) => pkt.byteLength <= 20)).toBe(true);
+
+    const combinedSent = new TextDecoder().decode(
+      new Uint8Array(writtenPackets.flatMap((p) => Array.from(p))),
+    );
+    expect(combinedSent).toContain('open("main.py", "wb")');
+
+    await bleClient.disconnect();
+    expect(bleClient.isConnected()).toBe(false);
   });
 });

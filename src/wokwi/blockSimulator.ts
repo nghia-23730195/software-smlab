@@ -294,6 +294,8 @@ export class BlocklyCircuitSimulator {
           return env.distanceCm;
         case 'esp32_vl53l0x_read':
           return env.distanceCm * 10;
+        case 'esp32_ldr_digital_read':
+          return env.lightPercent < 50 ? 1 : 0;
         case 'esp32_ldr_read':
           return env.lightPercent;
         case 'esp32_bh1750_read':
