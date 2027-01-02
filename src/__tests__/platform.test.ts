@@ -1151,3 +1151,173 @@ describe('Web Bluetooth BLE NUS Code Upload for ESP32', () => {
     expect(bleClient.isConnected()).toBe(false);
   });
 });
+
+describe('Calibrated Light Sensor (A/AO) & Noise-Hardened PIR Motion Sensor', () => {
+  registerEsp32Blocks();
+
+  it('scales LDR A/AO brightness from 0% (dark) to 100% (bright) with custom ADC endpoints and equal-endpoint guard', () => {
+    const devkit = setActiveBoard('esp32-devkit');
+    const uno = getBoardById('arduino-uno');
+
+    const buildLdrState = (dark: number, bright: number) => ({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'esp32_on_start',
+            x: 20,
+            y: 20,
+            inputs: {
+              DO: {
+                block: {
+                  type: 'esp32_serial_print',
+                  inputs: {
+                    TEXT: {
+                      block: {
+                        type: 'esp32_ldr_read',
+                        fields: { PIN: '34', DARK: dark, BRIGHT: bright },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(buildLdrState(85, 15), ws);
+    const pyCode = generateMicroPythonCode(ws, devkit, 'vi');
+    setActiveBoard('arduino-uno');
+    const cppCode = generateBoardCode(ws, uno, 'en');
+    setActiveBoard('esp32-devkit');
+    ws.dispose();
+
+    expect(pyCode).toContain('- 85) * 100 / (15 - 85)');
+    expect(cppCode).toContain('float ldrPercent(float value)');
+    expect(cppCode).toContain('- 85) * 100.0 / (15 - 85)');
+
+    // Division-by-zero guard when DARK === BRIGHT
+    const wsEq = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(buildLdrState(50, 50), wsEq);
+    const pyEq = generateMicroPythonCode(wsEq, devkit, 'vi');
+    setActiveBoard('arduino-uno');
+    const cppEq = generateBoardCode(wsEq, uno, 'en');
+    setActiveBoard('esp32-devkit');
+    wsEq.dispose();
+
+    expect(pyEq).toContain('print(0)');
+    expect(cppEq).toContain('Serial.println(0);');
+  });
+
+  it('uses Pin.PULL_DOWN on capable GPIOs, falls back safely on input-only GPIO34/ESP8266, and fires EDGE mode once per 0 -> 1 motion', async () => {
+    const buildPirLoop = (pin: string, trigger: 'ACTIVE' | 'EDGE') => ({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'esp32_forever',
+            x: 20,
+            y: 20,
+            inputs: {
+              DO: {
+                block: {
+                  type: 'controls_if',
+                  inputs: {
+                    IF0: {
+                      block: {
+                        type: 'esp32_pir_motion',
+                        fields: { PIN: pin, TRIGGER: trigger },
+                      },
+                    },
+                    DO0: {
+                      block: {
+                        type: 'esp32_serial_print',
+                        inputs: {
+                          TEXT: {
+                            block: { type: 'text', fields: { TEXT: 'Co nguoi!' } },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  next: {
+                    block: {
+                      type: 'esp32_sleep_ms',
+                      inputs: {
+                        MS: { block: { type: 'math_number', fields: { NUM: 100 } } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    // NodeMCU-32S GPIO27 -> internal Pin.PULL_DOWN + 5ms glitch filter + edge flag
+    const nodemcu = setActiveBoard('nodemcu-32s');
+    const ws27 = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(buildPirLoop('27', 'EDGE'), ws27);
+    const py27 = generateMicroPythonCode(ws27, nodemcu, 'vi');
+    ws27.dispose();
+    expect(py27).toContain('_pin_pd_27 = Pin(27, Pin.IN, Pin.PULL_DOWN)');
+    expect(py27).toContain('_read_pir("27", _pin_pd_27, True)');
+
+    // Classic ESP32 input-only GPIO34 -> falls back cleanly to Pin.IN without PULL_DOWN
+    const ws34 = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(buildPirLoop('34', 'ACTIVE'), ws34);
+    const py34 = generateMicroPythonCode(ws34, nodemcu, 'vi');
+    ws34.dispose();
+    expect(py34).toContain('_pin_in_34 = Pin(34, Pin.IN)');
+    expect(py34).not.toContain('Pin(34, Pin.IN, Pin.PULL_DOWN)');
+
+    // Simulator EDGE mode prints once per sustained motion pulse and re-arms after motion clears
+    vi.useFakeTimers();
+    try {
+      const printed: string[] = [];
+      let motionDetected = true;
+      const sim = new BlocklyCircuitSimulator();
+      const done = sim.start(buildPirLoop('27', 'EDGE'), {
+        onBuiltinLed: () => {},
+        onPinOutput: () => {},
+        onServoAngle: () => {},
+        onOledUpdate: () => {},
+        onLcdUpdate: () => {},
+        onSerialPrint: (line) => printed.push(line.trim()),
+        getEnv: () => ({
+          temperature: 25,
+          humidity: 60,
+          distanceCm: 50,
+          lightPercent: 50,
+          soilPercent: 50,
+          gasPercent: 10,
+          motionDetected,
+          flameDetected: false,
+          buttonPressed: false,
+          potentiometerRaw: 512,
+        }),
+      });
+
+      // Sustained motion for 450ms (~4 loop ticks) -> EDGE fires only once!
+      await vi.advanceTimersByTimeAsync(450);
+      expect(printed).toEqual(['Co nguoi!']);
+
+      // Motion ends, then a second person walks by -> fires a second time!
+      motionDetected = false;
+      await vi.advanceTimersByTimeAsync(200);
+      motionDetected = true;
+      await vi.advanceTimersByTimeAsync(350);
+      expect(printed).toEqual(['Co nguoi!', 'Co nguoi!']);
+
+      sim.stop();
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

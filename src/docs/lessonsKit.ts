@@ -126,8 +126,8 @@ export const ENV_LESSONS: Lesson[] = [
     title: ['Cảm biến ánh sáng A/AO (quang trở)', 'Analog light sensor A/AO (LDR)'],
     goal: ['Đo độ sáng xung quanh và bật LED khi trời tối.', 'Measure how bright it is and light the LED in the dark.'],
     how: [
-      'Ngõ A/AO cho biết tín hiệu theo % thang ADC. Che cảm biến rồi chiếu sáng để kiểm tra chiều thay đổi. Ngõ D/DO trả 0 hoặc 1 theo ngưỡng chỉnh trên module. Trong mô phỏng, D bằng 1 khi mức sáng dưới 50%.',
-      'A/AO gives a percentage of the ADC range. Cover and illuminate the sensor to check its direction. D/DO gives 0 or 1 at the module threshold. In simulation D is 1 below 50% light.',
+      'Ngõ A/AO hiển thị 0% ở mốc tối và 100% ở mốc sáng mạnh. Điền phần trăm ADC đo được ở hai điều kiện này vào khối để hiệu chuẩn. Ngõ D/DO trả 0 hoặc 1 theo ngưỡng chỉnh trên module. Trong mô phỏng, D bằng 1 khi mức sáng dưới 50%.',
+      'A/AO gives 0% at the dark endpoint and 100% at the bright endpoint. Enter the ADC percentages measured under these two conditions to calibrate. D/DO gives 0 or 1 at the module threshold. In simulation D is 1 below 50% light.',
     ],
     challenge: ['Mở bài "Đèn thông minh" để điều khiển đèn rời theo ánh sáng.', 'Open the "Smart lamp" lesson to control a separate lamp with light.'],
     sim: 'light',
@@ -141,8 +141,8 @@ export const MOTION_LESSONS: Lesson[] = [
     title: ['Chuyển động PIR', 'PIR motion'],
     goal: ['Phát hiện có người đi ngang qua.', 'Detect a person walking past.'],
     how: [
-      'PIR cảm nhận sự thay đổi thân nhiệt trong tầm nhìn. Sau khi cấp điện cần khoảng 30 đến 60 giây để cảm biến ổn định. Hai núm vặn trên module chỉnh độ nhạy và thời gian giữ tín hiệu.',
-      'A PIR sensor notices changing body heat in its view. Allow 30 to 60 seconds after power-up. The two trimmers set sensitivity and how long the signal stays on.',
+      'PIR cảm nhận sự thay đổi thân nhiệt trong tầm nhìn. Sau khi cấp điện cần khoảng 30 đến 60 giây để cảm biến ổn định và phải nối chung GND. Chân đọc đã bật điện trở kéo xuống chống nhiễu; đổi tùy chọn trên khối sang "vừa phát hiện mới (1 lần)?" nếu chỉ muốn báo 1 dòng mỗi lần có người bước vào.',
+      'A PIR sensor notices changing body heat in its view. Allow 30 to 60 seconds after power-up and share GND. The input uses pull-down noise filtering; switch the block option to "new motion (once)?" to report only once per 0 → 1 trigger.',
     ],
     challenge: ['Đứng yên một lúc rồi cử động. Vì sao đèn tắt khi bạn đứng yên?', 'Stand still, then move. Why does the light go off when you do not move?'],
     sim: 'motion',

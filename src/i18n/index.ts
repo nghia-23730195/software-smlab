@@ -288,12 +288,15 @@ export interface Translations {
     waterTip: string;
     ldrDigitalLabel: string;
     ldrDigitalTip: string;
+    ldrDark: string;
+    ldrBright: string;
     ldrLabel: string;
     ldrTip: string;
     bh1750Label: string;
     bh1750Tip: string;
     pirLabel: string;
     pirSuffix: string;
+    pirEdgeSuffix: string;
     pirTip: string;
     irLabel: string;
     irObstacle: string;
@@ -639,13 +642,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       waterTip: 'Đọc mức nước hoặc độ ướt cảm biến mưa (0–100%).',
       ldrDigitalLabel: 'Ánh sáng D/DO (0 hoặc 1) chân',
       ldrDigitalTip: 'Đọc mức logic tại D/DO. Chỉnh biến trở trên module để đặt ngưỡng chuyển mức.',
-      ldrLabel: 'Ánh sáng A/AO (% ADC) chân',
-      ldrTip: 'Đo cường độ ánh sáng môi trường (0–100%) từ cảm biến quang trở Photoresistor / LDR.',
+      ldrDark: 'ADC tối (%)',
+      ldrBright: 'ADC sáng (%)',
+      ldrLabel: 'Độ sáng A/AO (%) chân',
+      ldrTip: 'Nhập hai mức ADC khác nhau đo khi che tối và khi chiếu sáng mạnh. Kết quả tăng từ 0% ở mốc tối đến 100% ở mốc sáng.',
       bh1750Label: 'Ánh sáng BH1750 (Lux) I2C',
       bh1750Tip: 'Đo cường độ ánh sáng chính xác theo đơn vị Lux từ cảm biến BH1750 qua I2C.',
       pirLabel: 'Cảm biến chuyển động PIR chân',
       pirSuffix: 'có người?',
-      pirTip: 'Trả về Đúng khi cảm biến hồng ngoại thân nhiệt PIR (HC-SR501/AM312) phát hiện chuyển động.',
+      pirEdgeSuffix: 'vừa phát hiện mới (1 lần)?',
+      pirTip: 'Đọc cảm biến chuyển động PIR (HC-SR501/AM312, có điện trở kéo xuống chống nhiễu): chọn "có người?" để giữ trạng thái hoặc "vừa phát hiện mới (1 lần)?" để chỉ báo khi chuyển từ 0 → 1.',
       irLabel: 'Cảm biến hồng ngoại chân',
       irObstacle: 'có vật cản?',
       irLine: 'gặp vạch đen?',
@@ -987,13 +993,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       waterTip: 'Read water level or rain wetness percentage (0–100%).',
       ldrDigitalLabel: 'Light D/DO (0 or 1) pin',
       ldrDigitalTip: 'Read the D/DO logic level. Adjust the module trimmer to change the switching threshold.',
-      ldrLabel: 'Light A/AO (% ADC) pin',
-      ldrTip: 'Measure ambient light intensity (0–100%) using a Photoresistor / LDR sensor.',
+      ldrDark: 'dark ADC (%)',
+      ldrBright: 'bright ADC (%)',
+      ldrLabel: 'Brightness A/AO (%) pin',
+      ldrTip: 'Enter distinct ADC percentages measured in darkness and bright light. Brightness rises from 0% at the dark endpoint to 100% at the bright endpoint.',
       bh1750Label: 'BH1750 Light (Lux) I2C',
       bh1750Tip: 'Measure ambient illuminance in Lux using a BH1750 I2C light sensor.',
       pirLabel: 'PIR Motion sensor pin',
       pirSuffix: 'motion detected?',
-      pirTip: 'Returns true when a PIR motion sensor (HC-SR501 / AM312) detects movement.',
+      pirEdgeSuffix: 'new motion (once)?',
+      pirTip: 'Read a PIR motion sensor (HC-SR501 / AM312, with pull-down noise filtering): choose "motion detected?" while active or "new motion (once)?" to trigger only on 0 → 1.',
       irLabel: 'IR Sensor pin',
       irObstacle: 'obstacle detected?',
       irLine: 'black line detected?',

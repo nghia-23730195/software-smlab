@@ -35,6 +35,23 @@ function ensureAdcReader(pin: string): { readExpr: string; maxVal: number } {
   return { readExpr: `_adc_${pin}.read()`, maxVal: 4095 };
 }
 
+const ESP32_INPUT_ONLY_PINS = new Set(['34', '35', '36', '39']);
+
+function ensurePullDownPin(pin: string): string {
+  const board = getActiveBoard();
+  addDef('import_pin', 'from machine import Pin');
+  const pinArg = formatMicroPythonPin(pin);
+  const supportsPullDown =
+    board.adcStyle !== 'esp8266' && !(board.adcStyle === 'esp32' && ESP32_INPUT_ONLY_PINS.has(String(pin)));
+  const varName = supportsPullDown ? `_pin_pd_${pin}` : `_pin_in_${pin}`;
+  const defKey = supportsPullDown ? `pin_pd_${pin}` : `pin_in_${pin}`;
+  addDef(
+    defKey,
+    supportsPullDown ? `${varName} = Pin(${pinArg}, Pin.IN, Pin.PULL_DOWN)` : `${varName} = Pin(${pinArg}, Pin.IN)`,
+  );
+  return varName;
+}
+
 export function registerMarketSensorGenerators(): void {
   // 1. DS18B20 (1-Wire)
   pythonGenerator.forBlock['esp32_ds18b20_read'] = (block) => {
@@ -126,7 +143,10 @@ export function registerMarketSensorGenerators(): void {
   // 5. LDR Light Level (ADC)
   pythonGenerator.forBlock['esp32_ldr_read'] = (block) => {
     const { readExpr, maxVal } = ensureAdcReader(block.getFieldValue('PIN'));
-    return [`round(${readExpr} * 100 / ${maxVal}, 1)`, Order.FUNCTION_CALL];
+    const dark = Number(block.getFieldValue('DARK') ?? 100);
+    const bright = Number(block.getFieldValue('BRIGHT') ?? 0);
+    if (dark === bright) return ['0', Order.ATOMIC];
+    return [`round(max(0, min(100, (${readExpr} * 100 / ${maxVal} - ${dark}) * 100 / (${bright} - ${dark}))), 1)`, Order.FUNCTION_CALL];
   };
 
   // 6. BH1750 Lux (I2C)
@@ -147,12 +167,24 @@ export function registerMarketSensorGenerators(): void {
     return [`_read_bh1750(${addr})`, Order.FUNCTION_CALL];
   };
 
-  // 7. PIR Motion (Digital, active HIGH)
+  // 7. PIR Motion (Digital, active HIGH with pull-down + 5ms glitch filter + optional rising-edge trigger)
   pythonGenerator.forBlock['esp32_pir_motion'] = (block) => {
-    addDef('import_pin', 'from machine import Pin');
     const pin = block.getFieldValue('PIN');
-    addDef(`pin_in_${pin}`, `_pin_in_${pin} = Pin(${formatMicroPythonPin(pin)}, Pin.IN)`);
-    return [`(_pin_in_${pin}.value() == 1)`, Order.RELATIONAL];
+    const trigger = block.getFieldValue('TRIGGER') || 'ACTIVE';
+    const pinVar = ensurePullDownPin(pin);
+    addDef('import_time', 'import time');
+    addDef(
+      'helper_pir',
+      [
+        '_pir_prev = {}',
+        'def _read_pir(key, pin_obj, edge=False):',
+        '  v = 1 if (pin_obj.value() == 1 and (time.sleep_ms(5) or pin_obj.value() == 1)) else 0',
+        '  prev = _pir_prev.get(key, 0)',
+        '  _pir_prev[key] = v',
+        '  return (v == 1 and prev == 0) if edge else (v == 1)',
+      ].join('\n'),
+    );
+    return [`_read_pir("${pin}", ${pinVar}, ${trigger === 'EDGE' ? 'True' : 'False'})`, Order.FUNCTION_CALL];
   };
 
   // 8. IR Obstacle / Line Tracking
@@ -167,18 +199,14 @@ export function registerMarketSensorGenerators(): void {
 
   // 9. TTP223 Capacitive Touch (active HIGH)
   pythonGenerator.forBlock['esp32_touch_sensor'] = (block) => {
-    addDef('import_pin', 'from machine import Pin');
-    const pin = block.getFieldValue('PIN');
-    addDef(`pin_in_${pin}`, `_pin_in_${pin} = Pin(${formatMicroPythonPin(pin)}, Pin.IN)`);
-    return [`(_pin_in_${pin}.value() == 1)`, Order.RELATIONAL];
+    const pinVar = ensurePullDownPin(block.getFieldValue('PIN'));
+    return [`(${pinVar}.value() == 1)`, Order.RELATIONAL];
   };
 
   // 10. Vibration / Tilt (SW-420, active HIGH)
   pythonGenerator.forBlock['esp32_vibration_sensor'] = (block) => {
-    addDef('import_pin', 'from machine import Pin');
-    const pin = block.getFieldValue('PIN');
-    addDef(`pin_in_${pin}`, `_pin_in_${pin} = Pin(${formatMicroPythonPin(pin)}, Pin.IN)`);
-    return [`(_pin_in_${pin}.value() == 1)`, Order.RELATIONAL];
+    const pinVar = ensurePullDownPin(block.getFieldValue('PIN'));
+    return [`(${pinVar}.value() == 1)`, Order.RELATIONAL];
   };
 
   // 11. MQ-2 / MQ-5 / MQ-135 Gas Sensor (ADC)

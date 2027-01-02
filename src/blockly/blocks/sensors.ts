@@ -107,7 +107,9 @@ export function registerMarketSensorBlocks(): void {
       const t = getTranslations().blocks;
       this.appendDummyInput()
         .appendField(t.ldrLabel)
-        .appendField(adcPinField(), 'PIN');
+        .appendField(adcPinField(), 'PIN')
+        .appendField(t.ldrDark).appendField(new Blockly.FieldNumber(100, 0, 100, 0.1), 'DARK')
+        .appendField(t.ldrBright).appendField(new Blockly.FieldNumber(0, 0, 100, 0.1), 'BRIGHT');
       this.setOutput(true, 'Number');
       this.setStyle('sensor_blocks');
       this.setTooltip(t.ldrTip);
@@ -149,7 +151,16 @@ export function registerMarketSensorBlocks(): void {
       this.appendDummyInput()
         .appendField(t.pirLabel)
         .appendField(digitalInPinField(), 'PIN')
-        .appendField(t.pirSuffix);
+        .appendField(
+          new Blockly.FieldDropdown(() => {
+            const b = getTranslations().blocks;
+            return [
+              [b.pirSuffix, 'ACTIVE'],
+              [b.pirEdgeSuffix, 'EDGE'],
+            ];
+          }),
+          'TRIGGER',
+        );
       this.setOutput(true, 'Boolean');
       this.setStyle('sensor_blocks');
       this.setTooltip(t.pirTip);

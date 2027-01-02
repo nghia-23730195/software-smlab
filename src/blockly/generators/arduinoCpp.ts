@@ -293,7 +293,11 @@ function registerArduinoBlocks(): void {
 
   arduinoGen.forBlock['esp32_ldr_read'] = (block) => {
     const pin = block.getFieldValue('PIN');
-    return [`(analogRead(${pin}) * 100.0 / 1023.0)`, ORDER_MULTIPLICATIVE];
+    const dark = Number(block.getFieldValue('DARK') ?? 100);
+    const bright = Number(block.getFieldValue('BRIGHT') ?? 0);
+    if (dark === bright) return ['0', ORDER_ATOMIC];
+    arduinoGen.addGlobal('ldr_percent', 'float ldrPercent(float value) { return constrain(value, 0.0f, 100.0f); }');
+    return [`ldrPercent((analogRead(${pin}) * 100.0 / 1023.0 - ${dark}) * 100.0 / (${bright} - ${dark}))`, ORDER_ATOMIC];
   };
 
   arduinoGen.forBlock['esp32_bh1750_read'] = (block) => {
@@ -317,8 +321,30 @@ function registerArduinoBlocks(): void {
 
   arduinoGen.forBlock['esp32_pir_motion'] = (block) => {
     const pin = block.getFieldValue('PIN');
-    arduinoGen.addSetup(`pin_in_${pin}`, `pinMode(${pin}, INPUT);`);
-    return [`(digitalRead(${pin}) == HIGH)`, ORDER_RELATIONAL];
+    const trigger = block.getFieldValue('TRIGGER') || 'ACTIVE';
+    arduinoGen.addGlobal(
+      'helper_pir_mode',
+      [
+        'void initPirPin(uint8_t pin) {',
+        '#if defined(INPUT_PULLDOWN)',
+        '  pinMode(pin, INPUT_PULLDOWN);',
+        '#else',
+        '  pinMode(pin, INPUT);',
+        '#endif',
+        '}',
+        'bool readPirMotion(uint8_t pin, bool edgeOnly) {',
+        '  static uint64_t prevMask = 0;',
+        '  bool highNow = (digitalRead(pin) == HIGH);',
+        '  if (highNow) { delay(5); highNow = (digitalRead(pin) == HIGH); }',
+        '  uint64_t bit = (pin < 64) ? (1ULL << pin) : 0ULL;',
+        '  bool wasHigh = (bit != 0ULL) && ((prevMask & bit) != 0ULL);',
+        '  if (bit != 0ULL) { if (highNow) prevMask |= bit; else prevMask &= ~bit; }',
+        '  return edgeOnly ? (highNow && !wasHigh) : highNow;',
+        '}',
+      ].join('\n'),
+    );
+    arduinoGen.addSetup(`pin_pir_${pin}`, `initPirPin(${pin});`);
+    return [`readPirMotion(${pin}, ${trigger === 'EDGE' ? 'true' : 'false'})`, ORDER_ATOMIC];
   };
 
   arduinoGen.forBlock['esp32_ir_obstacle'] = (block) => {

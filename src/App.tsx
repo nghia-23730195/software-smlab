@@ -25,6 +25,7 @@ import {
 } from './projects/serializer';
 import {
   MicroPythonRepl,
+  NoMicroPythonError,
   type WirelessBootConfig,
 } from './serial/micropythonRepl';
 import { WebBluetoothClient, type WebBluetoothConnectOptions } from './serial/webBluetoothClient';
@@ -415,6 +416,9 @@ export function App() {
       await repl.runInRam(pythonCode);
       showToast('success', t.toasts.runSuccess);
     } catch (err) {
+      if (err instanceof NoMicroPythonError && board.flashMethod === 'esptool') {
+        setShowFirmwareModal(true);
+      }
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes('no port selected')) return;
       showToast('error', msg);
@@ -430,6 +434,9 @@ export function App() {
       await repl.uploadMainPy(pythonCode);
       showToast('success', t.toasts.uploadSuccess);
     } catch (err) {
+      if (err instanceof NoMicroPythonError && board.flashMethod === 'esptool') {
+        setShowFirmwareModal(true);
+      }
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes('no port selected')) return;
       showToast('error', msg);
@@ -850,6 +857,15 @@ export function App() {
           }}
           onPortSelected={(port) => {
             serialClientRef.current?.setLastPort(port);
+          }}
+          onQuickUploadProgram={async () => {
+            const repl = replRef.current;
+            if (!repl) return;
+            setShowSerialMonitor(true);
+            await ensureDirectConnection();
+            await repl.uploadMainPy(pythonCode);
+            setShowFirmwareModal(false);
+            showToast('success', t.toasts.uploadSuccess);
           }}
           onReconnectAndUpload={async (flashedPort) => {
             setShowFirmwareModal(false);
