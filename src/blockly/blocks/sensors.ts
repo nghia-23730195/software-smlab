@@ -105,11 +105,38 @@ export function registerMarketSensorBlocks(): void {
   Blockly.Blocks['esp32_ldr_read'] = {
     init(this: Blockly.Block) {
       const t = getTranslations().blocks;
+      const modeDropdown = new Blockly.FieldDropdown(
+        () => {
+          const b = getTranslations().blocks;
+          return [
+            [b.ldrMode4Pin, 'INVERTED'],
+            [b.ldrMode3Pin, 'DIRECT'],
+          ];
+        },
+        (newMode: string) => {
+          const src = modeDropdown.getSourceBlock();
+          if (src) {
+            const curDark = Number(src.getFieldValue('DARK') ?? 92);
+            const curBright = Number(src.getFieldValue('BRIGHT') ?? 8);
+            if (
+              (newMode === 'INVERTED' && curDark < curBright) ||
+              (newMode === 'DIRECT' && curDark > curBright)
+            ) {
+              src.setFieldValue(curBright, 'DARK');
+              src.setFieldValue(curDark, 'BRIGHT');
+            }
+          }
+          return newMode;
+        },
+      );
       this.appendDummyInput()
         .appendField(t.ldrLabel)
         .appendField(adcPinField(), 'PIN')
-        .appendField(t.ldrDark).appendField(new Blockly.FieldNumber(100, 0, 100, 0.1), 'DARK')
-        .appendField(t.ldrBright).appendField(new Blockly.FieldNumber(0, 0, 100, 0.1), 'BRIGHT');
+        .appendField(modeDropdown, 'MODE')
+        .appendField(t.ldrDark)
+        .appendField(new Blockly.FieldNumber(92, 0, 100, 0.1), 'DARK')
+        .appendField(t.ldrBright)
+        .appendField(new Blockly.FieldNumber(8, 0, 100, 0.1), 'BRIGHT');
       this.setOutput(true, 'Number');
       this.setStyle('sensor_blocks');
       this.setTooltip(t.ldrTip);

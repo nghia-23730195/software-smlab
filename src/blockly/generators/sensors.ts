@@ -18,21 +18,21 @@ function ensureI2c(): void {
   );
 }
 
-function ensureAdcReader(pin: string): { readExpr: string; maxVal: number } {
+function ensureAdcReader(pin: string): { adcVar: string; readExpr: string; maxVal: number } {
   const board = getActiveBoard();
   addDef('import_adc', 'from machine import ADC');
   if (board.adcStyle === 'esp8266') {
     addDef('adc_0', '_adc_0 = ADC(0)');
-    return { readExpr: '_adc_0.read()', maxVal: 1023 };
+    return { adcVar: '_adc_0', readExpr: '_adc_0.read()', maxVal: 1023 };
   }
   addDef('import_pin', 'from machine import Pin');
   const pinArg = formatMicroPythonPin(pin);
   if (board.adcStyle === 'rp2' || board.adcStyle === 'stm32') {
     addDef(`adc_${pin}`, `_adc_${pin} = ADC(Pin(${pinArg}))`);
-    return { readExpr: `_adc_${pin}.read_u16()`, maxVal: 65535 };
+    return { adcVar: `_adc_${pin}`, readExpr: `_adc_${pin}.read_u16()`, maxVal: 65535 };
   }
   addDef(`adc_${pin}`, `_adc_${pin} = ADC(Pin(${pinArg}))\n_adc_${pin}.atten(ADC.ATTN_11DB)`);
-  return { readExpr: `_adc_${pin}.read()`, maxVal: 4095 };
+  return { adcVar: `_adc_${pin}`, readExpr: `_adc_${pin}.read()`, maxVal: 4095 };
 }
 
 const ESP32_INPUT_ONLY_PINS = new Set(['34', '35', '36', '39']);
@@ -140,13 +140,43 @@ export function registerMarketSensorGenerators(): void {
     return [`round(${readExpr} * 100 / ${maxVal}, 1)`, Order.FUNCTION_CALL];
   };
 
-  // 5. LDR Light Level (ADC)
+  // 5. LDR Light Level (ADC: 16x oversampled over 10ms 100Hz lamp cycle + ESP32 eFuse read_uv + fast-snap EMA)
   pythonGenerator.forBlock['esp32_ldr_read'] = (block) => {
-    const { readExpr, maxVal } = ensureAdcReader(block.getFieldValue('PIN'));
-    const dark = Number(block.getFieldValue('DARK') ?? 100);
-    const bright = Number(block.getFieldValue('BRIGHT') ?? 0);
+    const pin = block.getFieldValue('PIN');
+    const { adcVar, maxVal } = ensureAdcReader(pin);
+    const dark = Number(block.getFieldValue('DARK') ?? 92);
+    const bright = Number(block.getFieldValue('BRIGHT') ?? 8);
     if (dark === bright) return ['0', Order.ATOMIC];
-    return [`round(max(0, min(100, (${readExpr} * 100 / ${maxVal} - ${dark}) * 100 / (${bright} - ${dark}))), 1)`, Order.FUNCTION_CALL];
+    addDef('import_time', 'import time');
+    addDef(
+      'helper_ldr',
+      [
+        '_ldr_ema = {}',
+        'def _read_ldr(key, adc, max_val, dark_pct, bright_pct):',
+        '  if dark_pct == bright_pct:',
+        '    return 0.0',
+        '  use_uv = hasattr(adc, "read_uv")',
+        '  use_u16 = (not use_uv) and hasattr(adc, "read_u16") and max_val == 65535',
+        '  samples = []',
+        '  for _ in range(16):',
+        '    if use_uv:',
+        '      ratio = adc.read_uv() / 3150000.0',
+        '    elif use_u16:',
+        '      ratio = adc.read_u16() / 65535.0',
+        '    else:',
+        '      ratio = adc.read() / float(max_val)',
+        '    samples.append(max(0.0, min(1.0, ratio)) * 100.0)',
+        '    time.sleep_us(625)',
+        '  samples.sort()',
+        '  adc_pct = sum(samples[2:14]) / 12.0',
+        '  val = max(0.0, min(100.0, (adc_pct - dark_pct) * 100.0 / (bright_pct - dark_pct)))',
+        '  prev = _ldr_ema.get(key)',
+        '  smoothed = val if (prev is None or abs(val - prev) >= 12.0) else (prev * 0.35 + val * 0.65)',
+        '  _ldr_ema[key] = smoothed',
+        '  return round(smoothed, 1)',
+      ].join('\n'),
+    );
+    return [`_read_ldr("${pin}", ${adcVar}, ${maxVal}, ${dark}, ${bright})`, Order.FUNCTION_CALL];
   };
 
   // 6. BH1750 Lux (I2C)
@@ -176,12 +206,22 @@ export function registerMarketSensorGenerators(): void {
     addDef(
       'helper_pir',
       [
+        '_pir_level = {}',
         '_pir_prev = {}',
         'def _read_pir(key, pin_obj, edge=False):',
-        '  v = 1 if (pin_obj.value() == 1 and (time.sleep_ms(5) or pin_obj.value() == 1)) else 0',
+        '  v = _pir_level.get(key, 0)',
+        '  candidate = pin_obj.value()',
+        '  if candidate != v:',
+        '    for _ in range(6):',
+        '      time.sleep_ms(10)',
+        '      if pin_obj.value() != candidate: break',
+        '    else:',
+        '      v = candidate',
+        '      _pir_level[key] = v',
+        '  if not edge: return v == 1',
         '  prev = _pir_prev.get(key, 0)',
         '  _pir_prev[key] = v',
-        '  return (v == 1 and prev == 0) if edge else (v == 1)',
+        '  return v == 1 and prev == 0',
       ].join('\n'),
     );
     return [`_read_pir("${pin}", ${pinVar}, ${trigger === 'EDGE' ? 'True' : 'False'})`, Order.FUNCTION_CALL];

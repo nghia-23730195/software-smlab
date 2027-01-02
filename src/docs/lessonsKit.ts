@@ -1,3 +1,4 @@
+import { pirProgram } from './pirProgram';
 import { addToVar, block, compare, getVar, num, setVar, sleepMs, sleepS, str, when, type BlockJson } from './program';
 import { analog, alarm, detect, monitor } from './recipes';
 import type { Lesson } from './types';
@@ -115,19 +116,22 @@ export const ENV_LESSONS: Lesson[] = [
   {
     id: 'ldr-digital',
     title: ['Cảm biến ánh sáng D/DO', 'Digital light threshold (D/DO)'],
-    goal: ['Đọc trạng thái 0 hoặc 1 của module ánh sáng.', 'Read the light module’s digital state.'],
-    how: ['Nối D/DO vào chân GPIO ghi trên sơ đồ. Che và chiếu sáng cảm biến để xem trạng thái đổi mức.', 'Connect D/DO to the GPIO shown in the diagram. Cover and illuminate the sensor to observe switching.'],
-    challenge: ['Điều chỉnh biến trở để thay đổi điểm chuyển mức.', 'Adjust the trimmer to change the switching point.'],
+    goal: ['Đọc ngưỡng sáng/tối 0 hoặc 1 từ chân D/DO và bật LED khi trời tối.', 'Read the D/DO light threshold (0 or 1) and light the LED in the dark.'],
+    how: [
+      'Nối D/DO vào chân GPIO trên sơ đồ. Khi trời tối hơn ngưỡng, D/DO lên mức 1 (LED trên bo sáng); khi chiếu sáng vượt ngưỡng, D/DO xuống mức 0. Xoay biến trở xanh trên module để chỉnh điểm chuyển mức.',
+      'Connect D/DO to the GPIO shown in the diagram. Below the light threshold D/DO outputs 1 (turning the board LED on); in bright light D/DO outputs 0. Turn the onboard trimmer to set the switching point.',
+    ],
+    challenge: ['Xoay biến trở trên module để đèn chỉ bật khi bạn lấy tay che cảm biến.', 'Adjust the trimmer so the LED only turns on when your hand shades the sensor.'],
     sim: 'light',
-    build: k => monitor(k, 500, [{ label: ['D/DO', 'D/DO'], read: block('esp32_ldr_digital_read', { PIN: k.pin() }), unit: '' }]),
+    build: (k) => alarm(k, 500, { label: ['D/DO', 'D/DO'], read: block('esp32_ldr_digital_read', { PIN: k.pin() }), unit: '' }, 'GT', 0),
   },
   {
     id: 'ldr',
     title: ['Cảm biến ánh sáng A/AO (quang trở)', 'Analog light sensor A/AO (LDR)'],
-    goal: ['Đo độ sáng xung quanh và bật LED khi trời tối.', 'Measure how bright it is and light the LED in the dark.'],
+    goal: ['Đo độ sáng mượt từ 0–100% và bật LED khi trời tối.', 'Measure smooth 0–100% brightness and light the LED in the dark.'],
     how: [
-      'Ngõ A/AO hiển thị 0% ở mốc tối và 100% ở mốc sáng mạnh. Điền phần trăm ADC đo được ở hai điều kiện này vào khối để hiệu chuẩn. Ngõ D/DO trả 0 hoặc 1 theo ngưỡng chỉnh trên module. Trong mô phỏng, D bằng 1 khi mức sáng dưới 50%.',
-      'A/AO gives 0% at the dark endpoint and 100% at the bright endpoint. Enter the ADC percentages measured under these two conditions to calibrate. D/DO gives 0 or 1 at the module threshold. In simulation D is 1 below 50% light.',
+      'Khối tự lọc nhiễu ADC và nhấp nháy đèn phòng 100Hz để hiển thị 0% khi che tối và 100% khi chiếu sáng mạnh (mặc định tối 92%, sáng 8% cho module 4 chân A/D). Nếu dùng module 3 chân S có áp tăng khi sáng, đổi tùy chọn trên khối sang "3 chân S".',
+      'The block filters ADC noise and 100Hz room-lamp flicker to read 0% in darkness and 100% in bright light (default 92% dark, 8% bright for 4-pin A/D modules). Switch to "3-pin S" on the block if your module voltage rises with light.',
     ],
     challenge: ['Mở bài "Đèn thông minh" để điều khiển đèn rời theo ánh sáng.', 'Open the "Smart lamp" lesson to control a separate lamp with light.'],
     sim: 'light',
@@ -141,12 +145,17 @@ export const MOTION_LESSONS: Lesson[] = [
     title: ['Chuyển động PIR', 'PIR motion'],
     goal: ['Phát hiện có người đi ngang qua.', 'Detect a person walking past.'],
     how: [
-      'PIR cảm nhận sự thay đổi thân nhiệt trong tầm nhìn. Sau khi cấp điện cần khoảng 30 đến 60 giây để cảm biến ổn định và phải nối chung GND. Chân đọc đã bật điện trở kéo xuống chống nhiễu; đổi tùy chọn trên khối sang "vừa phát hiện mới (1 lần)?" nếu chỉ muốn báo 1 dòng mỗi lần có người bước vào.',
-      'A PIR sensor notices changing body heat in its view. Allow 30 to 60 seconds after power-up and share GND. The input uses pull-down noise filtering; switch the block option to "new motion (once)?" to report only once per 0 → 1 trigger.',
+      'PIR cảm nhận sự thay đổi thân nhiệt trong tầm nhìn. Sau khi cấp điện cần khoảng 30 đến 60 giây để cảm biến ổn định và phải nối chung GND. Chân đọc đã bật điện trở kéo xuống chống nhiễu; biến pirPrevious lưu trạng thái trước để tránh in lặp.',
+      'A PIR sensor notices changing body heat in its view. Allow 30 to 60 seconds after power-up and share GND. The input uses pull-down noise filtering; pirPrevious stores the previous state to avoid repeated messages.',
     ],
     challenge: ['Đứng yên một lúc rồi cử động. Vì sao đèn tắt khi bạn đứng yên?', 'Stand still, then move. Why does the light go off when you do not move?'],
     sim: 'motion',
-    build: (k) => detect(k, 'esp32_pir_motion', ['Có người!', 'Someone is here!']),
+    build: k => pirProgram(k.pin(),
+      [k.led(true), k.print('Có chuyển động!', 'Motion detected!')],
+      [k.led(false), k.print('Không phát hiện chuyển động.', 'No motion detected.')],
+      k.t('Đọc PIR một lần mỗi vòng. LED và Serial cập nhật lúc bắt đầu và khi trạng thái thay đổi.',
+          'Read PIR once per loop. Update the LED and Serial initially and whenever motion changes.')),
+
   },
   {
     id: 'ultrasonic',

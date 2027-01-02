@@ -288,6 +288,8 @@ export interface Translations {
     waterTip: string;
     ldrDigitalLabel: string;
     ldrDigitalTip: string;
+    ldrMode4Pin: string;
+    ldrMode3Pin: string;
     ldrDark: string;
     ldrBright: string;
     ldrLabel: string;
@@ -641,11 +643,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       waterLabel: 'Mực nước / Cảm biến mưa (%) chân ADC',
       waterTip: 'Đọc mức nước hoặc độ ướt cảm biến mưa (0–100%).',
       ldrDigitalLabel: 'Ánh sáng D/DO (0 hoặc 1) chân',
-      ldrDigitalTip: 'Đọc mức logic tại D/DO. Chỉnh biến trở trên module để đặt ngưỡng chuyển mức.',
-      ldrDark: 'ADC tối (%)',
-      ldrBright: 'ADC sáng (%)',
+      ldrDigitalTip: 'Đọc mức logic tại D/DO (lọc chống nhấp nháy đèn phòng 100Hz): thường bằng 1 khi tối và 0 khi sáng. Xoay biến trở trên module để chỉnh ngưỡng.',
+      ldrMode4Pin: '4 chân A/D',
+      ldrMode3Pin: '3 chân S',
+      ldrDark: 'tối (%)',
+      ldrBright: 'sáng (%)',
       ldrLabel: 'Độ sáng A/AO (%) chân',
-      ldrTip: 'Nhập hai mức ADC khác nhau đo khi che tối và khi chiếu sáng mạnh. Kết quả tăng từ 0% ở mốc tối đến 100% ở mốc sáng.',
+      ldrTip: 'Đo độ sáng mượt 0–100% (tối = 0%, sáng mạnh = 100%, tự lọc nhiễu ADC & ánh đèn 100Hz). Chọn "4 chân A/D" nếu áp AO giảm khi sáng, hoặc "3 chân S" nếu áp tăng khi sáng.',
       bh1750Label: 'Ánh sáng BH1750 (Lux) I2C',
       bh1750Tip: 'Đo cường độ ánh sáng chính xác theo đơn vị Lux từ cảm biến BH1750 qua I2C.',
       pirLabel: 'Cảm biến chuyển động PIR chân',
@@ -992,11 +996,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       waterLabel: 'Water / Rain Level (%) ADC pin',
       waterTip: 'Read water level or rain wetness percentage (0–100%).',
       ldrDigitalLabel: 'Light D/DO (0 or 1) pin',
-      ldrDigitalTip: 'Read the D/DO logic level. Adjust the module trimmer to change the switching threshold.',
-      ldrDark: 'dark ADC (%)',
-      ldrBright: 'bright ADC (%)',
+      ldrDigitalTip: 'Read filtered D/DO logic level (100Hz lamp-flicker debounced): typically 1 in dark and 0 in bright light. Adjust onboard trimmer to set threshold.',
+      ldrMode4Pin: '4-pin A/D',
+      ldrMode3Pin: '3-pin S',
+      ldrDark: 'dark (%)',
+      ldrBright: 'bright (%)',
       ldrLabel: 'Brightness A/AO (%) pin',
-      ldrTip: 'Enter distinct ADC percentages measured in darkness and bright light. Brightness rises from 0% at the dark endpoint to 100% at the bright endpoint.',
+      ldrTip: 'Smooth 0–100% brightness (0% dark → 100% bright, with eFuse ADC & 100Hz lamp-flicker filtering). Choose "4-pin A/D" when AO voltage drops in light, or "3-pin S" when voltage rises.',
       bh1750Label: 'BH1750 Light (Lux) I2C',
       bh1750Tip: 'Measure ambient illuminance in Lux using a BH1750 I2C light sensor.',
       pirLabel: 'PIR Motion sensor pin',

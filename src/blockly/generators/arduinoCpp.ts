@@ -143,7 +143,21 @@ function registerArduinoBlocks(): void {
     return [`digitalRead(${pin})`, ORDER_ATOMIC];
   };
 
-  arduinoGen.forBlock['esp32_ldr_digital_read'] = arduinoGen.forBlock['esp32_digital_read'];
+  arduinoGen.forBlock['esp32_ldr_digital_read'] = (block) => {
+    const pin = block.getFieldValue('PIN');
+    arduinoGen.addSetup(`pin_in_${pin}`, `pinMode(${pin}, INPUT);`);
+    arduinoGen.addGlobal(
+      'helper_ldr_do',
+      [
+        'int readLdrDigital(uint8_t pin) {',
+        '  int ones = 0;',
+        '  for (uint8_t i = 0; i < 5; i++) { if (digitalRead(pin) == HIGH) ones++; delay(2); }',
+        '  return (ones >= 3) ? 1 : 0;',
+        '}',
+      ].join('\n'),
+    );
+    return [`readLdrDigital(${pin})`, ORDER_ATOMIC];
+  };
 
   arduinoGen.forBlock['esp32_button_pressed'] = (block) => {
     const pin = block.getFieldValue('PIN');
@@ -293,11 +307,28 @@ function registerArduinoBlocks(): void {
 
   arduinoGen.forBlock['esp32_ldr_read'] = (block) => {
     const pin = block.getFieldValue('PIN');
-    const dark = Number(block.getFieldValue('DARK') ?? 100);
-    const bright = Number(block.getFieldValue('BRIGHT') ?? 0);
+    const dark = Number(block.getFieldValue('DARK') ?? 92);
+    const bright = Number(block.getFieldValue('BRIGHT') ?? 8);
     if (dark === bright) return ['0', ORDER_ATOMIC];
-    arduinoGen.addGlobal('ldr_percent', 'float ldrPercent(float value) { return constrain(value, 0.0f, 100.0f); }');
-    return [`ldrPercent((analogRead(${pin}) * 100.0 / 1023.0 - ${dark}) * 100.0 / (${bright} - ${dark}))`, ORDER_ATOMIC];
+    arduinoGen.addGlobal(
+      'ldr_percent',
+      [
+        'float ldrPercent(int pin, float darkPct, float brightPct) {',
+        '  if (darkPct == brightPct) return 0.0f;',
+        '  int s[16];',
+        '  for (uint8_t i = 0; i < 16; i++) { s[i] = analogRead(pin); delayMicroseconds(625); }',
+        '  for (uint8_t i = 0; i < 16; i++) {',
+        '    for (uint8_t j = i + 1; j < 16; j++) { if (s[j] < s[i]) { int t = s[i]; s[i] = s[j]; s[j] = t; } }',
+        '  }',
+        '  long sum = 0;',
+        '  for (uint8_t i = 2; i < 14; i++) sum += s[i];',
+        '  float adcPct = (sum / 12.0f) * 100.0f / 1023.0f;',
+        '  float val = constrain((adcPct - darkPct) * 100.0f / (brightPct - darkPct), 0.0f, 100.0f);',
+        '  return roundf(val * 10.0f) / 10.0f;',
+        '}',
+      ].join('\n'),
+    );
+    return [`ldrPercent(${pin}, ${dark}, ${bright})`, ORDER_ATOMIC];
   };
 
   arduinoGen.forBlock['esp32_bh1750_read'] = (block) => {
@@ -332,19 +363,26 @@ function registerArduinoBlocks(): void {
         '  pinMode(pin, INPUT);',
         '#endif',
         '}',
-        'bool readPirMotion(uint8_t pin, bool edgeOnly) {',
-        '  static uint64_t prevMask = 0;',
-        '  bool highNow = (digitalRead(pin) == HIGH);',
-        '  if (highNow) { delay(5); highNow = (digitalRead(pin) == HIGH); }',
-        '  uint64_t bit = (pin < 64) ? (1ULL << pin) : 0ULL;',
-        '  bool wasHigh = (bit != 0ULL) && ((prevMask & bit) != 0ULL);',
-        '  if (bit != 0ULL) { if (highNow) prevMask |= bit; else prevMask &= ~bit; }',
-        '  return edgeOnly ? (highNow && !wasHigh) : highNow;',
+        'bool readPirMotion(uint8_t pin, bool edgeOnly, bool &level, bool &previous) {',
+        '  bool candidate = (digitalRead(pin) == HIGH);',
+        '  if (candidate != level) {',
+        '    bool confirmed = true;',
+        '    for (int i = 0; i < 6; ++i) {',
+        '      delay(10);',
+        '      if ((digitalRead(pin) == HIGH) != candidate) { confirmed = false; break; }',
+        '    }',
+        '    if (confirmed) level = candidate;',
+        '  }',
+        '  if (!edgeOnly) return level;',
+        '  bool rising = level && !previous;',
+        '  previous = level;',
+        '  return rising;',
         '}',
       ].join('\n'),
     );
+    arduinoGen.addGlobal(`pir_state_${pin}`, `bool pirLevel_${pin} = false, pirPrev_${pin} = false;`);
     arduinoGen.addSetup(`pin_pir_${pin}`, `initPirPin(${pin});`);
-    return [`readPirMotion(${pin}, ${trigger === 'EDGE' ? 'true' : 'false'})`, ORDER_ATOMIC];
+    return [`readPirMotion(${pin}, ${trigger === 'EDGE' ? 'true' : 'false'}, pirLevel_${pin}, pirPrev_${pin})`, ORDER_ATOMIC];
   };
 
   arduinoGen.forBlock['esp32_ir_obstacle'] = (block) => {

@@ -63,6 +63,7 @@ interface WokwiDomElement extends HTMLElement {
   led1?: boolean;
   led13?: boolean;
   ledPower?: boolean;
+  ledDO?: boolean;
   value?: boolean | number;
   brightness?: number;
   angle?: number;
@@ -343,6 +344,16 @@ export function WokwiWorkbench({
   );
 
   const allParts = useMemo(() => [...autoParts, ...extraParts], [autoParts, extraParts]);
+
+  // Drive onboard PWR and DO threshold LEDs on <wokwi-photoresistor-sensor>
+  useEffect(() => {
+    domRefs.current.forEach((el) => {
+      if (el.tagName.toLowerCase() === 'wokwi-photoresistor-sensor') {
+        el.ledPower = simRunning;
+        el.ledDO = simRunning && sensorEnv.lightPercent >= 50;
+      }
+    });
+  }, [simRunning, sensorEnv.lightPercent, allParts]);
 
   const getPartPos = useCallback(
     (partId: string): { x: number; y: number } => {
@@ -629,7 +640,10 @@ export function WokwiWorkbench({
         el.led13 = false;
       } else if (tag === 'wokwi-led') el.value = false;
       else if (tag === 'wokwi-buzzer') el.hasSignal = false;
-      else if (tag === 'wokwi-led-ring') el.reset?.();
+      else if (tag === 'wokwi-photoresistor-sensor') {
+        el.ledPower = false;
+        el.ledDO = false;
+      } else if (tag === 'wokwi-led-ring') el.reset?.();
       else if (tag === 'wokwi-rgb-led') {
         el.ledRed = 0;
         el.ledGreen = 0;
@@ -1167,6 +1181,33 @@ export function WokwiWorkbench({
                     setSensorEnv((s) => ({ ...s, potentiometerRaw: val }))
                   }
                 />
+                {part.tag === 'wokwi-photoresistor-sensor' && (
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="mt-1 flex items-center gap-1.5 rounded border border-[#3B4048] bg-[#181B20]/95 px-2 py-0.5 text-[10px] text-[#E2E8F0] shadow-sm"
+                    title={
+                      isEn
+                        ? 'Drag to adjust simulated ambient brightness (0% dark → 100% bright)'
+                        : 'Kéo để chỉnh độ sáng chiếu vào cảm biến (0% tối → 100% sáng)'
+                    }
+                  >
+                    <span aria-hidden="true">☀</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={sensorEnv.lightPercent}
+                      onChange={(e) =>
+                        setSensorEnv((s) => ({ ...s, lightPercent: Number(e.target.value) }))
+                      }
+                      aria-label={isEn ? 'Simulated light brightness' : 'Độ sáng mô phỏng'}
+                      className="h-1.5 w-24 cursor-pointer accent-[#14B8A6]"
+                    />
+                    <span className="w-8 text-right font-mono font-semibold text-[#5EEAD4]">
+                      {sensorEnv.lightPercent}%
+                    </span>
+                  </div>
+                )}
               </div>
               {part.tag === 'wokwi-photoresistor-sensor' && (
                 <svg aria-hidden="true" width="1" height="1" className="pointer-events-none absolute z-20 overflow-visible"

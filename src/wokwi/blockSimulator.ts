@@ -298,8 +298,8 @@ export class BlocklyCircuitSimulator {
         case 'esp32_ldr_digital_read':
           return env.lightPercent < 50 ? 1 : 0;
         case 'esp32_ldr_read': {
-          const dark = Number(node.fields?.['DARK'] ?? 100);
-          const bright = Number(node.fields?.['BRIGHT'] ?? 0);
+          const dark = Number(node.fields?.['DARK'] ?? 92);
+          const bright = Number(node.fields?.['BRIGHT'] ?? 8);
           if (dark === bright) return 0;
           return env.lightPercent;
         }
@@ -343,9 +343,10 @@ export class BlocklyCircuitSimulator {
         case 'esp32_pir_motion': {
           const pin = f('PIN', 'default');
           const trigger = f('TRIGGER', 'ACTIVE');
+          if (trigger !== 'EDGE') return env.motionDetected;
           const prev = pirPrevByPin.get(pin) ?? false;
           pirPrevByPin.set(pin, env.motionDetected);
-          return trigger === 'EDGE' ? env.motionDetected && !prev : env.motionDetected;
+          return env.motionDetected && !prev;
         }
         case 'esp32_radar_motion':
         case 'esp32_vibration_sensor':

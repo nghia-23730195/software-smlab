@@ -1155,7 +1155,7 @@ describe('Web Bluetooth BLE NUS Code Upload for ESP32', () => {
 describe('Calibrated Light Sensor (A/AO) & Noise-Hardened PIR Motion Sensor', () => {
   registerEsp32Blocks();
 
-  it('scales LDR A/AO brightness from 0% (dark) to 100% (bright) with custom ADC endpoints and equal-endpoint guard', () => {
+  it('scales LDR A/AO brightness smoothly (eFuse read_uv + 16x 100Hz filter), swaps polarity presets, debounces D/DO, and merges AO+DO onto one 4-pin module', () => {
     const devkit = setActiveBoard('esp32-devkit');
     const uno = getBoardById('arduino-uno');
 
@@ -1193,11 +1193,18 @@ describe('Calibrated Light Sensor (A/AO) & Noise-Hardened PIR Motion Sensor', ()
     setActiveBoard('arduino-uno');
     const cppCode = generateBoardCode(ws, uno, 'en');
     setActiveBoard('esp32-devkit');
-    ws.dispose();
 
-    expect(pyCode).toContain('- 85) * 100 / (15 - 85)');
-    expect(cppCode).toContain('float ldrPercent(float value)');
-    expect(cppCode).toContain('- 85) * 100.0 / (15 - 85)');
+    expect(pyCode).toContain('hasattr(adc, "read_uv")');
+    expect(pyCode).toContain('_read_ldr("34", _adc_34, 4095, 85, 15)');
+    expect(cppCode).toContain('float ldrPercent(int pin, float darkPct, float brightPct)');
+    expect(cppCode).toContain('ldrPercent(34, 85, 15)');
+
+    // Switching MODE from INVERTED (4-pin A/D) to DIRECT (3-pin S) automatically swaps DARK & BRIGHT
+    const ldrBlock = ws.getAllBlocks(false).find((b) => b.type === 'esp32_ldr_read')!;
+    ldrBlock.setFieldValue('DIRECT', 'MODE');
+    expect(Number(ldrBlock.getFieldValue('DARK'))).toBe(15);
+    expect(Number(ldrBlock.getFieldValue('BRIGHT'))).toBe(85);
+    ws.dispose();
 
     // Division-by-zero guard when DARK === BRIGHT
     const wsEq = new Blockly.Workspace();
@@ -1210,6 +1217,46 @@ describe('Calibrated Light Sensor (A/AO) & Noise-Hardened PIR Motion Sensor', ()
 
     expect(pyEq).toContain('print(0)');
     expect(cppEq).toContain('Serial.println(0);');
+
+    // Using both A/AO and D/DO in the same workspace merges both wires onto ONE 4-pin module
+    const combinedState = {
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'esp32_on_start',
+            x: 20,
+            y: 20,
+            inputs: {
+              DO: {
+                block: {
+                  type: 'esp32_serial_print',
+                  inputs: {
+                    TEXT: {
+                      block: { type: 'esp32_ldr_read', fields: { PIN: '34' } },
+                    },
+                  },
+                  next: {
+                    block: {
+                      type: 'esp32_serial_print',
+                      inputs: {
+                        TEXT: {
+                          block: { type: 'esp32_ldr_digital_read', fields: { PIN: '27' } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    };
+    const modules = extractWiringConnections(combinedState, devkit, 'vi');
+    expect(modules).toHaveLength(1);
+    expect(modules[0].wires).toContainEqual(expect.objectContaining({ modulePin: 'AO', mcuPin: 'GPIO 34' }));
+    expect(modules[0].wires).toContainEqual(expect.objectContaining({ modulePin: 'DO', mcuPin: 'GPIO 27' }));
   });
 
   it('uses Pin.PULL_DOWN on capable GPIOs, falls back safely on input-only GPIO34/ESP8266, and fires EDGE mode once per 0 -> 1 motion', async () => {
@@ -1259,7 +1306,7 @@ describe('Calibrated Light Sensor (A/AO) & Noise-Hardened PIR Motion Sensor', ()
       },
     });
 
-    // NodeMCU-32S GPIO27 -> internal Pin.PULL_DOWN + 5ms glitch filter + edge flag
+    // NodeMCU-32S GPIO27 -> internal Pin.PULL_DOWN + transition filter + edge flag
     const nodemcu = setActiveBoard('nodemcu-32s');
     const ws27 = new Blockly.Workspace();
     Blockly.serialization.workspaces.load(buildPirLoop('27', 'EDGE'), ws27);

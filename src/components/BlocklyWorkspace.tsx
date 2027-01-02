@@ -1,3 +1,4 @@
+import { syncModulePin } from '../blockly/syncModulePin';
 import * as Blockly from 'blockly';
 import { Unlink } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -254,6 +255,9 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
         if (event.type === Blockly.Events.TOOLBOX_ITEM_SELECT) {
           if ((event as Blockly.Events.ToolboxItemSelect).newItem) setQuery('');
           return;
+        }
+        if (event.type === Blockly.Events.BLOCK_CHANGE) {
+          syncModulePin(workspace, event as Blockly.Events.BlockChange, boardRef.current);
         }
         const isDrag = event.type === Blockly.Events.BLOCK_DRAG;
         const isDragStart = isDrag && (event as Blockly.Events.BlockDrag).isStart;

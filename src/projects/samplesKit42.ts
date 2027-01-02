@@ -1,3 +1,5 @@
+import { pirProgram } from '../docs/pirProgram';
+import { block, str, toWorkspaceState } from '../docs/program';
 import { availablePin } from './samplePins';
 import type { SampleProject } from './samples';
 import {
@@ -301,17 +303,11 @@ export const KIT42_MODULE_SAMPLES: SampleProject[] = [
     buildWorkspaceState: (b) => {
       const pir = b.digitalInputPins[1]?.value ?? '5';
       const led = b.digitalOutputPins[1]?.value ?? '4';
-      return programLoop(
-        [printText('PIR Smart Light Active')],
-        [
-          ifThenElse(
-            blk('esp32_pir_motion', { PIN: pir }),
-            [blk('esp32_led_module', { PIN: led, STATE: '1' }), printText('Co nguoi chuyen dong!')],
-            [blk('esp32_led_module', { PIN: led, STATE: '0' })],
-          ),
-          waitMs(200),
-        ],
-      );
+      return toWorkspaceState(pirProgram(pir,
+        [block('esp32_led_module', { PIN: led, STATE: '1' }), block('esp32_serial_print', undefined, { TEXT: str('Co chuyen dong!') })],
+        [block('esp32_led_module', { PIN: led, STATE: '0' }), block('esp32_serial_print', undefined, { TEXT: str('Khong phat hien chuyen dong.') })],
+        '',
+      ));
     },
   },
   {

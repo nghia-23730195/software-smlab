@@ -590,13 +590,68 @@ export function extractWiringConnections(
       case 'esp32_water_level_read':
         add3WireSensor(`water_${analogPin('PIN')}`, type, L('Cảm biến Mực nước / Mưa', 'Water / Rain Sensor'), 'AO / S', analogPin('PIN'), vLogic, L('Tránh để nước dính vào phần linh kiện điện tử phía trên bảng mạch.', 'Keep the top electronic header dry above water.'));
         break;
-      case 'esp32_ldr_digital_read':
-        add3WireSensor(`ldr_do_${f('PIN', defaultIn)}`, type, L('Module ánh sáng LDR', 'LDR light module'), 'DO', f('PIN', defaultIn), vLogic,
-          L('D/DO → GPIO. Chỉnh biến trở để đặt ngưỡng. Có thể để trống A/AO.', 'D/DO → GPIO. Adjust the trimmer to set the threshold. A/AO can remain disconnected.'));
+      case 'esp32_ldr_digital_read': {
+        const doPin = f('PIN', defaultIn);
+        const existingLdr = Array.from(map.values()).find(
+          (m) =>
+            (m.blockType === 'esp32_ldr_read' || m.blockType === 'esp32_ldr_digital_read') &&
+            !m.wires.some((w) => w.modulePin === 'DO'),
+        );
+        if (existingLdr) {
+          existingLdr.title = L('Module ánh sáng LDR (A/AO + D/DO)', 'LDR Light Module (A/AO + D/DO)');
+          existingLdr.wires.push({
+            modulePin: 'DO',
+            mcuPin: formatMcuPin(doPin, board),
+            role: 'signal',
+            color: nextColor(),
+          });
+        } else {
+          add3WireSensor(
+            `ldr_do_${doPin}`,
+            type,
+            L('Module ánh sáng LDR', 'LDR light module'),
+            'DO',
+            doPin,
+            vLogic,
+            L(
+              'D/DO → GPIO (mức 1 khi tối, 0 khi sáng). Xoay biến trở xanh trên module để chỉnh ngưỡng bật/tắt.',
+              'D/DO → GPIO (1 in dark, 0 in bright light). Turn the onboard trimmer pot to set threshold.',
+            ),
+          );
+        }
         break;
-      case 'esp32_ldr_read':
-        add3WireSensor(`ldr_${analogPin('PIN')}`, type, L('Quang trở LDR', 'LDR Light Sensor'), 'AO', analogPin('PIN'), vLogic, L('Nối chân AO để đọc mức sáng liên tục 0–100%.', 'Use the AO pin for continuous 0–100% brightness readings.'));
+      }
+      case 'esp32_ldr_read': {
+        const aoPin = analogPin('PIN');
+        const existingLdr = Array.from(map.values()).find(
+          (m) =>
+            (m.blockType === 'esp32_ldr_read' || m.blockType === 'esp32_ldr_digital_read') &&
+            !m.wires.some((w) => w.modulePin === 'AO'),
+        );
+        if (existingLdr) {
+          existingLdr.title = L('Module ánh sáng LDR (A/AO + D/DO)', 'LDR Light Module (A/AO + D/DO)');
+          existingLdr.wires.push({
+            modulePin: 'AO',
+            mcuPin: formatMcuPin(aoPin, board),
+            role: 'signal',
+            color: nextColor(),
+          });
+        } else {
+          add3WireSensor(
+            `ldr_${aoPin}`,
+            type,
+            L('Quang trở LDR', 'LDR Light Sensor'),
+            'AO',
+            aoPin,
+            vLogic,
+            L(
+              'Nối chân A/AO vào chân ADC1 (ưu tiên GPIO 32–39 trên ESP32) để đo độ sáng mượt 0–100%.',
+              'Connect A/AO to an ADC1 pin (GPIO 32–39 recommended on ESP32) for smooth 0–100% brightness.',
+            ),
+          );
+        }
         break;
+      }
       case 'esp32_pir_motion':
         add3WireSensor(`pir_${f('PIN', defaultIn)}`, type, 'PIR Motion (HC-SR501)', 'OUT', f('PIN', defaultIn), '5V', L('HC-SR501 cấp nguồn 5V, ngõ ra logic OUT vẫn là mức 3.3V an toàn cho ESP32.', 'HC-SR501 takes 5V VCC while outputting safe 3.3V logic on OUT.'));
         break;

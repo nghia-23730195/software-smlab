@@ -364,7 +364,7 @@ export const PROJECT_LESSONS: Lesson[] = [
     ],
     sim: 'motion',
     build: (k) => {
-      const motion = block('esp32_pir_motion', { PIN: k.pin() });
+      const motion = block('esp32_pir_motion', { PIN: k.pin(), TRIGGER: 'EDGE' });
       const PIN = k.pin();
       return {
         loop: [
@@ -380,7 +380,7 @@ export const PROJECT_LESSONS: Lesson[] = [
               },
             }),
           ]),
-          sleepMs(200),
+          sleepMs(25),
         ],
         explain: k.t(
           'Khi PIR báo có người, chương trình in cảnh báo rồi cho còi kêu 3 tiếng ngắn.',
